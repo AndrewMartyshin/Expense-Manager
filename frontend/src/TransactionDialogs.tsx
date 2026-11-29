@@ -1,0 +1,201 @@
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import { ApiError } from './api';
+import type { Api } from './api';
+import { formatDate, formatMoney, isCalendarDate, parseAmount, today } from './model';
+import type { Category, Transaction, TransactionInput, TransactionType } from './model';
+
+interface DialogProps {
+  title: string;
+  busy: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}
+
+function Dialog({ title, busy, onClose, children }: DialogProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = ref.current!;
+    const trigger = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (trigger instanceof HTMLElement) trigger.focus();
+    };
+  }, []);
+
+  return (
+    <dialog ref={ref} aria-labelledby="dialog-title" onCancel={(event) => {
+      event.preventDefault();
+      if (!busy) onClose();
+    }}>
+      <h2 id="dialog-title">{title}</h2>
+      {children}
+    </dialog>
+  );
+}
+
+interface MutationProps {
+  api: Api;
+  onClose: () => void;
+  onSuccess: (message: string) => void;
+}
+
+type InputField = keyof TransactionInput;
+type FormErrors = Partial<Record<InputField, string>>;
+const formFields: InputField[] = ['type', 'category', 'date', 'amount_minor'];
+
+export function AddTransaction({ api, categories, onClose, onSuccess }: MutationProps & { categories: Category[] }) {
+  const [type, setType] = useState<TransactionType>('expense');
+  const [category, setCategory] = useState('');
+  const [date, setDate] = useState(today);
+  const [amount, setAmount] = useState('');
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  function clear(...fields: InputField[]) {
+    setErrors((current) => {
+      const next = { ...current };
+      for (const field of fields) delete next[field];
+      return next;
+    });
+    setMessage('');
+  }
+
+  function fieldAttributes(field: InputField) {
+    return {
+      'aria-invalid': Boolean(errors[field]),
+      'aria-describedby': errors[field] ? `${field}-error` : undefined,
+    };
+  }
+
+  function fieldError(field: InputField) {
+    return errors[field] && <span className="error" id={`${field}-error`} role="alert">{errors[field]}</span>;
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage('');
+    const checks: FormErrors = {};
+    const amountMinor = parseAmount(amount.trim());
+    if (!categories.some((item) => item.code === category && item.type === type)) {
+      checks.category = 'Выберите категорию.';
+    }
+    if (!isCalendarDate(date)) checks.date = 'Укажите корректную дату.';
+    else if (date > today()) checks.date = 'Дата не может быть в будущем.';
+    if (amountMinor === null) checks.amount_minor = 'Введите сумму от 0,01 до 10 000 000 ₽, до двух знаков после запятой.';
+    setErrors(checks);
+    if (amountMinor === null || Object.keys(checks).length) return;
+
+    setBusy(true);
+    try {
+      await api.add({ type, category, date, amount_minor: amountMinor });
+      onSuccess('Транзакция добавлена.');
+    } catch (error) {
+      if (error instanceof ApiError) {
+        const issues: FormErrors = {};
+        for (const field of formFields) {
+          const issue = error.fields.find((item) => item.field === field);
+          if (issue) issues[field] = issue.message;
+        }
+        setErrors(issues);
+        if (Object.keys(issues).length === 0) setMessage(error.message);
+      } else {
+        setMessage('Не удалось сохранить транзакцию. Попробуйте ещё раз.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title="Новая транзакция" busy={busy} onClose={onClose}>
+      <form onSubmit={save} noValidate>
+        <fieldset className="transaction-form" disabled={busy}>
+          <label>
+            Тип
+            <select value={type} {...fieldAttributes('type')} onChange={(event) => {
+              setType(event.target.value as TransactionType);
+              setCategory('');
+              clear('type', 'category');
+            }}>
+              <option value="expense">Расход</option>
+              <option value="income">Доход</option>
+            </select>
+            {fieldError('type')}
+          </label>
+          <label>
+            Категория
+            <select value={category} required {...fieldAttributes('category')} onChange={(event) => {
+              setCategory(event.target.value);
+              clear('category');
+            }}>
+              <option value="">Выберите категорию</option>
+              {categories.filter((item) => item.type === type).map((item) => (
+                <option key={item.code} value={item.code}>{item.name}</option>
+              ))}
+            </select>
+            {fieldError('category')}
+          </label>
+          <label>
+            Дата
+            <input type="date" value={date} max={today()} required {...fieldAttributes('date')} onChange={(event) => {
+              setDate(event.target.value);
+              clear('date');
+            }} />
+            {fieldError('date')}
+          </label>
+          <label>
+            Сумма, ₽
+            <input inputMode="decimal" value={amount} required placeholder="0,00" {...fieldAttributes('amount_minor')} onChange={(event) => {
+              setAmount(event.target.value);
+              clear('amount_minor');
+            }} />
+            {fieldError('amount_minor')}
+          </label>
+        </fieldset>
+        {message && <p className="error" role="alert">{message}</p>}
+        <div className="actions dialog-actions">
+          <button className="button" type="button" onClick={onClose} disabled={busy}>Отмена</button>
+          <button className="button primary" type="submit" disabled={busy}>{busy ? 'Сохраняем…' : 'Сохранить'}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+interface DeleteProps extends MutationProps {
+  transaction: Transaction;
+  categoryName: string;
+}
+
+export function DeleteTransaction({ api, transaction, categoryName, onClose, onSuccess }: DeleteProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function remove() {
+    setBusy(true);
+    setError('');
+    try {
+      await api.remove(transaction.id);
+      onSuccess('Транзакция удалена.');
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.message : 'Не удалось удалить транзакцию. Попробуйте ещё раз.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title="Удалить транзакцию?" busy={busy} onClose={onClose}>
+      <p>{categoryName} · {formatDate(transaction.date)} · {formatMoney(transaction.amount_minor)}</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="actions dialog-actions">
+        <button className="button" type="button" onClick={onClose} disabled={busy}>Отмена</button>
+        <button className="button danger" type="button" onClick={remove} disabled={busy}>{busy ? 'Удаляем…' : 'Удалить'}</button>
+      </div>
+    </Dialog>
+  );
+}
