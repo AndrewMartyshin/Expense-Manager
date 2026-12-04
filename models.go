@@ -5,6 +5,7 @@ import "time"
 // Модели 1-в-1 повторяют схему БД: profiles, categories, currencies, transactions.
 // Имена таблиц GORM выводит сам (Profile -> profiles, Category -> categories, ...).
 
+// Profile представляет профиль, к которому относятся финансовые операции.
 type Profile struct {
 	ID        uint      `gorm:"primaryKey" json:"id"`
 	Name      string    `gorm:"not null" json:"name"`
@@ -12,6 +13,8 @@ type Profile struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// Category представляет категорию доходов или расходов
+// с уникальным кодом и типом income или expense.
 type Category struct {
 	ID   uint   `gorm:"primaryKey" json:"id"`
 	Code string `gorm:"not null;uniqueIndex" json:"code"`
@@ -20,12 +23,16 @@ type Category struct {
 }
 
 // Currency: первичный ключ — сам код валюты (RUB, USD), а не числовой id.
+// MinorUnits определяет количество десятичных знаков денежной суммы.
 type Currency struct {
 	Code       string `gorm:"primaryKey;size:3" json:"code"`
 	Name       string `gorm:"not null" json:"name"`
 	MinorUnits int    `gorm:"not null;check:chk_currency_minor,minor_units >= 0" json:"minor_units"`
 }
 
+// Transaction представляет финансовую операцию, связанную с профилем,
+// категорией и валютой. Сумма хранится в минимальных единицах валюты
+// (например, в копейках для RUB), а направление операции задаётся полем Type.
 type Transaction struct {
 	ID         uint `gorm:"primaryKey" json:"id"`
 	ProfileID  uint `gorm:"not null;index;uniqueIndex:ux_tx_profile_idem" json:"profile_id"`

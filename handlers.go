@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
+// fail отправляет JSON-ответ с сообщением об ошибке и заданным HTTP-статусом.
 func fail(c *gin.Context, status int, msg string) {
 	c.JSON(status, gin.H{"error": msg})
 }
@@ -25,6 +26,9 @@ func fail(c *gin.Context, status int, msg string) {
 // Read и Delete одинаковы для всех таблиц, поэтому написаны один раз через дженерик.
 // pk и order — константы из кода (не пользовательский ввод), так что склейка в SQL безопасна;
 // значение :id всегда передаётся параметром.
+// Список возвращается с 200; чтение и удаление отсутствующей записи — с 404.
+// Успешное удаление возвращает 204, нарушение внешнего ключа — 409.
+// Ошибки БД, не обработанные отдельно, приводят к 500.
 func registerCRD[T any](g *gin.RouterGroup, db *gorm.DB, path, pk, order string, create gin.HandlerFunc) {
 	g.POST(path, create)
 
@@ -79,6 +83,8 @@ func registerCRD[T any](g *gin.RouterGroup, db *gorm.DB, path, pk, order string,
 
 // parseID: для числовых таблиц id обязан быть числом (иначе Postgres вернёт ошибку
 // приведения типа и получится 500 вместо 400); у currencies ключ — строковый код.
+// Возвращает uint64 для числового ключа или строку в верхнем регистре для остальных.
+// При ошибке разбора отправляет 400 и возвращает nil, false; ноль допускается.
 func parseID(c *gin.Context, pk string) (any, bool) {
 	raw := c.Param("id")
 	if pk != "id" {
@@ -94,6 +100,9 @@ func parseID(c *gin.Context, pk string) (any, bool) {
 
 // ---------- Create-обработчики ----------
 
+// createProfile возвращает обработчик создания профиля.
+// При отсутствии роли используется user. Успешное создание возвращает 201,
+// ошибка валидации — 400, ошибка записи в БД — 500.
 func createProfile(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var in struct {
@@ -116,6 +125,9 @@ func createProfile(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
+// createCategory возвращает обработчик создания категории доходов или расходов.
+// При успешном создании возвращает 201, при повторном коде категории — 409.
+// Некорректные входные данные приводят к 400, прочие ошибки БД — к 500.
 func createCategory(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var in struct {
@@ -141,6 +153,9 @@ func createCategory(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
+// createCurrency возвращает обработчик создания валюты с нормализацией кода
+// в верхний регистр. Успешное создание возвращает 201, дубликат — 409,
+// ошибка валидации — 400, прочие ошибки БД — 500.
 func createCurrency(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var in struct {
@@ -166,6 +181,13 @@ func createCurrency(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
+// createTransaction возвращает обработчик создания финансовой операции.
+// Принимает положительную сумму в минимальных единицах валюты и дату YYYY-MM-DD.
+// Ключ идемпотентности действует в пределах профиля: повторный запрос
+// с тем же ключом возвращает существующую запись без сравнения содержимого.
+// Новая запись возвращается с 201, существующая — с 200. Ошибки ввода
+// и внешних ключей приводят к 400, неразрешённый конфликт уникальности —
+// к 409, прочие ошибки записи в БД — к 500.
 func createTransaction(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var in struct {
@@ -226,6 +248,9 @@ func createTransaction(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
+// findByIdempotencyKey ищет транзакцию по профилю и ключу идемпотентности.
+// Второе возвращаемое значение равно true только при успешном чтении записи;
+// отсутствие записи и ошибки БД не различаются.
 func findByIdempotencyKey(db *gorm.DB, profileID uint, key string) (Transaction, bool) {
 	var t Transaction
 	err := db.Where("profile_id = ? AND idempotency_key = ?", profileID, key).First(&t).Error
