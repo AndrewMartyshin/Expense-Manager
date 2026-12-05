@@ -16,13 +16,13 @@ npm run demo
 
 ## Работа с API
 
-Из `frontend` запустите `npm run dev`. Vite перенаправляет `/api` на `http://127.0.0.1:8000`. Если сервер запущен по другому адресу, задайте `API_PROXY_TARGET` в окружении или в `frontend/.env.local`.
+Из `frontend` запустите `npm run dev`. Vite перенаправляет `/api` на `http://127.0.0.1:8080`. Если сервер запущен по другому адресу, задайте `API_PROXY_TARGET` в окружении или в `frontend/.env.local`. Для серверного запуска используйте [инструкцию Docker Compose](../README.md).
 
 `npm run build` проверяет типы и собирает `frontend/dist/`. При раздаче сборки бэкендом запросы идут на `/api` того же хоста. Фильтры и сортировка хранятся в query-параметрах. Период применяется к реестру и сводке, категория и сортировка только к реестру.
 
-Поля API описаны в [архитектуре проекта](../ARCHITECTURE.md) и типах [`src/api.ts`](src/api.ts), [`src/model.ts`](src/model.ts). Для двух форматов, которые архитектура пока не уточняет, клиент ожидает следующие ответы:
+Поля API описаны в [`src/api.ts`](src/api.ts) и [`src/model.ts`](src/model.ts). Примеры ответов (дополнительные поля опущены):
 
 | Маршрут | Формат |
 | --- | --- |
 | `GET /api/categories` | `[{"code":"groceries","name":"Продукты","type":"expense"}]` |
-| `GET /api/summary` | `{"items":[{"type":"expense","category":"groceries","amount_minor":248500}]}` |
+| `GET /api/ui/summary` | `{"items":[{"type":"expense","category":"groceries","amount_minor":248500}]}` |
