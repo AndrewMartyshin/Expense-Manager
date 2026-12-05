@@ -56,16 +56,16 @@ const httpApi: Api = {
   transactions: (filters, signal) => {
     const params = filterParams(filters);
     params.set('sort', filters.sort);
-    return request(`/transactions?${params}`, { signal });
+    return request(`/ui/transactions?${params}`, { signal });
   },
-  balance: (signal) => request('/balance', { signal }),
-  summary: (period, signal) => request(`/summary?${periodParams(period)}`, { signal }),
-  add: (input) => request('/transactions', {
+  balance: (signal) => request('/ui/balance', { signal }),
+  summary: (period, signal) => request(`/ui/summary?${periodParams(period)}`, { signal }),
+  add: (input) => request('/ui/transactions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   }),
-  remove: (id) => request(`/transactions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  remove: (id) => request(`/ui/transactions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
 
 export const isDemo = import.meta.env.DEV && import.meta.env.MODE === 'demo';
