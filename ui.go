@@ -1,0 +1,176 @@
+package main
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+type uiItem struct {
+	ID          string    `json:"id"`
+	Category    string    `json:"category"`
+	Type        string    `json:"type"`
+	AmountMinor int64     `json:"amount_minor"`
+	Date        string    `json:"date"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+func seedUI(db *gorm.DB) (uint, error) {
+	profile := Profile{Name: "Основной", Role: "ui"}
+	err := db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where(&profile).FirstOrCreate(&profile).Error; err != nil {
+			return err
+		}
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&Currency{Code: "RUB", Name: "Рубль", MinorUnits: 2}).Error; err != nil {
+			return err
+		}
+		categories := []Category{
+			{Code: "salary", Name: "Зарплата", Type: "income"},
+			{Code: "freelance", Name: "Подработка", Type: "income"},
+			{Code: "gifts", Name: "Подарки", Type: "income"},
+			{Code: "other_income", Name: "Прочие доходы", Type: "income"},
+			{Code: "groceries", Name: "Продукты", Type: "expense"},
+			{Code: "transport", Name: "Транспорт", Type: "expense"},
+			{Code: "housing", Name: "Жильё", Type: "expense"},
+			{Code: "health", Name: "Здоровье", Type: "expense"},
+			{Code: "entertainment", Name: "Развлечения", Type: "expense"},
+			{Code: "education", Name: "Образование", Type: "expense"},
+			{Code: "clothing", Name: "Одежда", Type: "expense"},
+			{Code: "other_expense", Name: "Прочие расходы", Type: "expense"},
+		}
+		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&categories).Error
+	})
+	return profile.ID, err
+}
+
+func uiPeriod(ctx *gin.Context, query *gorm.DB) (*gorm.DB, bool) {
+	from, to := ctx.Query("date_from"), ctx.Query("date_to")
+	for _, value := range []string{from, to} {
+		if value != "" {
+			if _, err := time.Parse(time.DateOnly, value); err != nil {
+				fail(ctx, 400, "invalid date")
+				return nil, false
+			}
+		}
+	}
+	if from != "" && to != "" && from > to {
+		fail(ctx, 400, "invalid period")
+		return nil, false
+	}
+	if from != "" {
+		query = query.Where("occurred_on >= ?", from)
+	}
+	if to != "" {
+		query = query.Where("occurred_on <= ?", to)
+	}
+	return query, true
+}
+
+func registerUI(group *gin.RouterGroup, db *gorm.DB, profileID uint) {
+	ledger := func(ctx *gin.Context) *gorm.DB {
+		return db.WithContext(ctx.Request.Context()).Table("transactions AS t").Joins("JOIN categories AS c ON c.id = t.category_id").Where("t.profile_id = ? AND t.currency = ?", profileID, "RUB")
+	}
+	group.GET("/transactions", func(ctx *gin.Context) {
+		query, ok := uiPeriod(ctx, ledger(ctx))
+		if !ok {
+			return
+		}
+		if category := ctx.Query("category"); category != "" {
+			query = query.Where("c.code = ?", category)
+		}
+		order := "t.occurred_on DESC, t.id DESC"
+		if ctx.Query("sort") == "asc" {
+			order = "t.occurred_on ASC, t.id ASC"
+		}
+		items := []uiItem{}
+		err := query.Select("t.id::text AS id, c.code AS category, t.type, t.amount_minor, to_char(t.occurred_on, 'YYYY-MM-DD') AS date, t.created_at").Order(order).Scan(&items).Error
+		if err != nil {
+			fail(ctx, 500, "db error")
+			return
+		}
+		ctx.JSON(200, gin.H{"items": items, "count": len(items)})
+	})
+	group.GET("/balance", func(ctx *gin.Context) {
+		var totals struct{ Income, Expense int64 }
+		err := ledger(ctx).Select("COALESCE(SUM(t.amount_minor) FILTER (WHERE t.type = 'income'), 0) AS income, COALESCE(SUM(t.amount_minor) FILTER (WHERE t.type = 'expense'), 0) AS expense").Scan(&totals).Error
+		if err != nil {
+			fail(ctx, 500, "db error")
+			return
+		}
+		ctx.JSON(200, gin.H{"income_minor": totals.Income, "expense_minor": totals.Expense, "balance_minor": totals.Income - totals.Expense})
+	})
+	group.GET("/summary", func(ctx *gin.Context) {
+		query, ok := uiPeriod(ctx, ledger(ctx))
+		if !ok {
+			return
+		}
+		items := []struct {
+			Type        string `json:"type"`
+			Category    string `json:"category"`
+			AmountMinor int64  `json:"amount_minor"`
+		}{}
+		err := query.Select("t.type, c.code AS category, SUM(t.amount_minor) AS amount_minor").Group("t.type, c.code").Order("t.type, c.code").Scan(&items).Error
+		if err != nil {
+			fail(ctx, 500, "db error")
+			return
+		}
+		ctx.JSON(200, gin.H{"items": items})
+	})
+	group.POST("/transactions", func(ctx *gin.Context) {
+		var input struct {
+			Category    string `json:"category" binding:"required"`
+			Type        string `json:"type" binding:"oneof=income expense"`
+			Date        string `json:"date" binding:"required"`
+			AmountMinor int64  `json:"amount_minor" binding:"min=1,max=1000000000"`
+		}
+		if err := ctx.ShouldBindJSON(&input); err != nil {
+			fail(ctx, 400, "invalid transaction")
+			return
+		}
+		date, err := time.Parse(time.DateOnly, input.Date)
+		if err != nil || date.Year() < 1 || input.Date > time.Now().UTC().Add(3*time.Hour).Format(time.DateOnly) {
+			fail(ctx, 400, "invalid date")
+			return
+		}
+		var category Category
+		conn := db.WithContext(ctx.Request.Context())
+		err = conn.Where("code = ? AND type = ?", input.Category, input.Type).First(&category).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			fail(ctx, 400, "invalid category")
+			return
+		}
+		if err != nil {
+			fail(ctx, 500, "db error")
+			return
+		}
+		item := Transaction{ProfileID: profileID, CategoryID: category.ID, Currency: "RUB", Type: input.Type, AmountMinor: input.AmountMinor, OccurredOn: date}
+		returning := clause.Returning{Columns: []clause.Column{
+    {Name: "id"},
+    {Name: "created_at"},
+}}
+		if err := conn.Clauses(returning).Create(&item).Error; err != nil {
+			fail(ctx, 500, "db error")
+			return
+		}
+		ctx.JSON(http.StatusCreated, uiItem{ID: strconv.FormatUint(uint64(item.ID), 10), Category: category.Code, Type: item.Type, AmountMinor: item.AmountMinor, Date: input.Date, CreatedAt: item.CreatedAt})
+	})
+	group.DELETE("/transactions/:id", func(ctx *gin.Context) {
+		id, ok := parseID(ctx, "id")
+		if !ok {
+			return
+		}
+		result := db.WithContext(ctx.Request.Context()).Where("id = ? AND profile_id = ? AND currency = ?", id, profileID, "RUB").Delete(&Transaction{})
+		if result.Error != nil {
+			fail(ctx, 500, "db error")
+		} else if result.RowsAffected == 0 {
+			fail(ctx, 404, "not found")
+		} else {
+			ctx.Status(http.StatusNoContent)
+		}
+	})
+}
