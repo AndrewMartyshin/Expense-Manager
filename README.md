@@ -1,71 +1,89 @@
-# РасходМенеджер — базовый CRD backend
+# Expense Manager
 
-Go + Gin + GORM + Postgres. Create / Read / Delete для profiles, categories, currencies, transactions.
+[![Issues](https://img.shields.io/badge/Issues-D73A4A?logo=github&logoColor=white)](https://github.com/AndrewMartyshin/Expense-Manager/issues)
+[![Documentation](https://img.shields.io/badge/Documentation-0969DA?logo=readthedocs&logoColor=white)](#документация)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-2EA44F?logo=googlechrome&logoColor=white)](http://expense.topit-projects.ru/)
 
-## Полный локальный запуск
+Expense Manager — веб-приложение для учёта личных расходов. Позволяет создавать профили, распределять транзакции по категориям и вести учёт в разных валютах.
 
-Сохраните [setup.sh](setup.sh). Скрипт скачает ветку `release` в `~/Expense-Manager-release`, соберёт фронтенд и API, поднимет PostgreSQL и проверит приложение. После успешного запуска откройте [http://127.0.0.1:18080](http://127.0.0.1:18080) в браузере на том же компьютере.
+## Содержание
 
-### Linux
+- [Возможности](#возможности)
+- [Демонстрация](#демонстрация)
+- [Технологический стек](#технологический-стек)
+- [Быстрый старт](#быстрый-старт)
+  - [Требования](#требования)
+  - [Установка и запуск](#установка-и-запуск)
+  - [Остановка](#остановка)
+- [Документация](#документация)
 
-Откройте терминал в папке с `setup.sh` и выполните команду.
+## Возможности
+
+- **Управление транзакциями** — добавление, просмотр и удаление финансовых операций.
+- **Категории расходов** — распределение транзакций по категориям.
+- **Мультивалютность** — ведение учёта в разных валютах.
+- **Сортировка** — упорядочивание транзакций по выбранным параметрам.
+- **Профили** — раздельный учёт расходов для нескольких профилей.
+
+## Демонстрация
+
+## Технологический стек
+
+<p align="center">
+  <img src="images/tech-stack.svg" width="850" alt="Технологический стек">
+</p>
+
+<!-- ## Технологический стек
+
+<p align="center">
+  <strong>Backend</strong>
+  &emsp;&emsp;&emsp;&emsp;
+  <strong>Database</strong>
+  &emsp;&emsp;&emsp;
+  <strong>Infrastructure</strong>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Go-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go">
+  <img src="https://img.shields.io/badge/Gin-008ECF?style=flat-square&logo=gin&logoColor=white" alt="Gin">
+  <img src="https://img.shields.io/badge/GORM-2C3E50?style=flat-square&logo=go&logoColor=white" alt="GORM">
+  &emsp;&emsp;
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL">
+  &emsp;&emsp;
+  <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker">
+  <img src="https://img.shields.io/badge/Compose-1D63ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Compose">
+</p>
+
+## Технологический стек
+
+**Backend**  **Database**        **Infrastructure**
+
+[![Go](https://img.shields.io/badge/Go-00ADD8?style=for-the-badge&logo=go&logoColor=white)](https://go.dev/)
+[![Gin](https://img.shields.io/badge/Gin-008ECF?style=for-the-badge&logo=gin&logoColor=white)](https://gin-gonic.com/)
+[![GORM](https://img.shields.io/badge/GORM-2C3E50?style=for-the-badge&logo=go&logoColor=white)](https://gorm.io/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
+[![Docker Compose](https://img.shields.io/badge/Docker_Compose-1D63ED?style=for-the-badge&logo=docker&logoColor=white)](https://docs.docker.com/compose/) -->
+
+## Быстрый старт
+
+1. Скачайте скрипт `setup.sh`.
+2. Откройте терминал в директории со скриптом.
+3. Выполните команду.
 
 ```bash
 bash ./setup.sh
 ```
 
-На Ubuntu и Debian скрипт установит недостающие зависимости. Если терминал запросит пароль `sudo`, введите пароль учётной записи Linux. Для других дистрибутивов заранее установите Git, Python 3, Docker Engine и Docker Compose v2. [Установка Docker Engine](https://docs.docker.com/engine/install/)
+4. Откройте http://127.0.0.1:18080 в браузере.
 
-### macOS
+### Требования
+### Установка и запуск
+### Остановка
 
-1. Если `git` или `python3` недоступны, выполните `xcode-select --install` и дождитесь завершения установки. [Инструменты командной строки Apple](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)
-2. Установите Docker Desktop для своего Mac и запустите его. Дождитесь, пока Docker Engine будет готов. [Docker Desktop для Mac](https://docs.docker.com/desktop/setup/install/mac-install/)
-3. Откройте Терминал в папке с `setup.sh` и выполните команду.
+## Документация
 
-```bash
-bash ./setup.sh
-```
-
-### Windows
-
-1. Если Ubuntu ещё не установлен в WSL, откройте PowerShell от имени администратора и выполните `wsl --install -d Ubuntu`. После установки перезагрузите компьютер, откройте Ubuntu и создайте учётную запись Linux. В выводе `wsl -l -v` у Ubuntu должна быть версия `2`. При необходимости выполните `wsl --set-version Ubuntu 2`. [Установка WSL](https://learn.microsoft.com/windows/wsl/install)
-2. Установите и запустите Docker Desktop с движком WSL 2. В **Settings → Resources → WSL Integration** включите Ubuntu и примените настройки. [Docker Desktop для Windows](https://docs.docker.com/desktop/setup/install/windows-install/) · [Интеграция с WSL](https://docs.docker.com/desktop/features/wsl/)
-3. Откройте PowerShell в папке с `setup.sh` и выполните команду. Проект сохранится в домашней папке Ubuntu внутри WSL. Открывайте сайт в браузере Windows.
-
-```powershell
-wsl -d Ubuntu -- bash ./setup.sh
-```
-
-### Остановка и повторный запуск
-
-В той же папке выполните `bash ./setup.sh stop` на Linux или macOS, либо `wsl -d Ubuntu -- bash ./setup.sh stop` в PowerShell. Данные PostgreSQL сохранятся. Для повторного запуска используйте исходную команду.
-
-## Эндпоинты
-
-| Метод | Путь | Действие |
-| --- | --- | --- |
-| POST / GET | `/api/profiles` | создать / список |
-| GET / DELETE | `/api/profiles/:id` | получить / удалить |
-| POST / GET | `/api/categories` | то же |
-| GET / DELETE | `/api/categories/:id` | то же |
-| POST / GET | `/api/currencies` | то же |
-| GET / DELETE | `/api/currencies/:code` | то же (ключ — код валюты) |
-| POST / GET | `/api/transactions` | то же (список: свежие сверху) |
-| GET / DELETE | `/api/transactions/:id` | то же |
-
-## Быстрая проверка
-
-```bash
-curl -X POST localhost:8080/api/profiles   -d '{"name":"Аня"}'
-curl -X POST localhost:8080/api/currencies -d '{"code":"RUB","name":"Рубль","minor_units":2}'
-curl -X POST localhost:8080/api/categories -d '{"code":"food","name":"Продукты","type":"expense"}'
-curl -X POST localhost:8080/api/transactions -d '{
-  "profile_id":1,"category_id":1,"currency":"RUB","type":"expense",
-  "amount_minor":45050,"occurred_on":"2026-11-26","description":"Пятёрочка",
-  "idempotency_key":"abc-1"}'
-curl localhost:8080/api/transactions
-curl -X DELETE localhost:8080/api/transactions/1
-```
-
-`amount_minor` — сумма в минимальных единицах (45050 = 450,50 ₽).
-Повторный POST с тем же `idempotency_key` для того же профиля вернёт уже созданную операцию (200), а не дубль.
+- [Архитектура приложения](ARCHITECTURE.md)
+- [Документация REST API](API.md)
+- [Подробная инструкция по установке](INSTALLATION.md)
+- [Постановка задачи](case_description.md)
