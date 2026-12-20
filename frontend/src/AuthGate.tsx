@@ -1,19 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import type { FormEvent } from 'react';
 import { ApiError, authApi, createHttpApi } from './api';
 import type { User } from './api';
 import { App } from './App';
-
-export function SiteHeader({ children }: { children?: ReactNode }) {
-  return (
-    <header className="site-header">
-      <div className="container header-inner">
-        <span className="brand">РасходМенеджер</span>
-        {children}
-      </div>
-    </header>
-  );
-}
+import { Brand } from './Dashboard';
 
 function message(error: unknown) {
   return error instanceof ApiError ? error.message : 'Попробуйте ещё раз.';
@@ -135,18 +125,25 @@ export function AuthGate() {
     }
   }
 
-  return (
-    <>
-      <SiteHeader>
-        {session.state === 'signed-in' && (
+  if (session.state === 'signed-in' && api) {
+    return (
+      <App api={api} account={
+        <div className="account-controls">
           <div className="actions">
             <span className="account-name">{session.user.name}</span>
             <button className="button" type="button" disabled={loggingOut} onClick={logout}>
               {loggingOut ? 'Выходим…' : 'Выйти'}
             </button>
           </div>
-        )}
-      </SiteHeader>
+          {logoutError && <p className="error" role="alert">{logoutError}</p>}
+        </div>
+      } />
+    );
+  }
+
+  return (
+    <>
+      <header className="site-header"><div className="container header-inner"><Brand /></div></header>
       {session.state === 'loading' && (
         <main className="container auth-content"><p className="muted" role="status">Загрузка…</p></main>
       )}
@@ -165,12 +162,6 @@ export function AuthGate() {
         setLogoutError('');
         setSession({ state: 'signed-in', user });
       }} />}
-      {api && (
-        <>
-          {logoutError && <p className="container error empty" role="alert">{logoutError}</p>}
-          <App api={api} />
-        </>
-      )}
     </>
   );
 }
