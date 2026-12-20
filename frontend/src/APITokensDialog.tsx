@@ -4,6 +4,8 @@ import { ApiError } from './api';
 import type { APIToken, TokenApi, TokenScope } from './api';
 import { Dialog } from './TransactionDialogs';
 
+const apiDocsUrl = 'https://zaborshikov.github.io/Expense-Manager-Docs/API.html';
+
 const scopeLabels: Record<TokenScope, string> = {
   read: 'Только чтение',
   read_write: 'Чтение и запись',
@@ -79,6 +81,12 @@ function APITokensDialog({ api, onClose }: { api: TokenApi; onClose: () => void 
 
   return (
     <Dialog title="API-токены" busy={busy} onClose={onClose}>
+      <p>
+        <a className="text-button" href={`${apiDocsUrl}#операции-и-отчёты-веб-интерфейса`}
+           target="_blank" rel="noopener noreferrer">
+          Маршруты операций и отчётов
+        </a>
+      </p>
       <form onSubmit={create}>
         <fieldset className="transaction-form" disabled={busy || tokens === null}>
           <label>
@@ -148,6 +156,9 @@ export function TokenManagementButton({ api }: { api: TokenApi }) {
   return (
     <>
       <button className="button" type="button" onClick={() => setOpen(true)}>API-токены</button>
+      <a className="text-button" href={apiDocsUrl} target="_blank" rel="noopener noreferrer">
+        Документация API
+      </a>
       {open && <APITokensDialog api={api} onClose={() => setOpen(false)} />}
     </>
   );
