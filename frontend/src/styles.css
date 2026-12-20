@@ -266,3 +266,26 @@ dialog p, .transaction-form { margin-top: 1rem; }
   .recent-row { gap: .5rem; }
   .recent-row .amount { font-size: .75rem; }
 }
+
+.issued-token {
+  display: grid;
+  justify-items: start;
+  gap: .5rem;
+  padding: .75rem;
+  margin-top: 1rem;
+  background: var(--control);
+  border-radius: .625rem;
+}
+.issued-token label { width: 100%; }
+.issued-token p { margin: 0; }
+.issued-token input { font-family: monospace; }
+.api-token-list { list-style: none; margin: 1rem 0; padding: 0; }
+.api-token-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  padding: .5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.api-token-list li > div { min-width: 0; display: grid; gap: .25rem; overflow-wrap: anywhere; }

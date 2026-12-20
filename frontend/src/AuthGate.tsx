@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { ApiError, authApi, createHttpApi } from './api';
 import type { User } from './api';
 import { App } from './App';
+import { TokenManagementButton } from './APITokensDialog';
 import { Brand } from './Dashboard';
 
 function message(error: unknown) {
@@ -135,6 +136,7 @@ export function AuthGate() {
               {loggingOut ? 'Выходим…' : 'Выйти'}
             </button>
           </div>
+          <TokenManagementButton api={api.tokens} />
           {logoutError && <p className="error" role="alert">{logoutError}</p>}
         </div>
       } />

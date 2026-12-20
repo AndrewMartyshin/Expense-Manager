@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { ApiError } from './api';
 import type { Api } from './api';
@@ -12,8 +12,9 @@ interface DialogProps {
   children: ReactNode;
 }
 
-function Dialog({ title, busy, onClose, children }: DialogProps) {
+export function Dialog({ title, busy, onClose, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current!;
@@ -26,11 +27,11 @@ function Dialog({ title, busy, onClose, children }: DialogProps) {
   }, []);
 
   return (
-    <dialog ref={ref} aria-labelledby="dialog-title" onCancel={(event) => {
+    <dialog ref={ref} aria-labelledby={titleId} onCancel={(event) => {
       event.preventDefault();
       if (!busy) onClose();
     }}>
-      <h2 id="dialog-title">{title}</h2>
+      <h2 id={titleId}>{title}</h2>
       {children}
     </dialog>
   );

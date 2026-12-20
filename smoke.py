@@ -1,5 +1,6 @@
 import json
 import sys
+from datetime import datetime, timedelta
 from html.parser import HTMLParser
 from http.cookiejar import CookieJar
 from urllib.error import HTTPError
@@ -65,6 +66,7 @@ register = '/api/auth/register'
 login = '/api/auth/login'
 logout = '/api/auth/logout'
 me = '/api/auth/me'
+tokens = '/api/auth/tokens'
 for path in (ledger, balance, summary, transactions, '/api/profiles', '/api/categories', '/api/currencies', me):
     guest.request(path, status=401)
 guest.request(ledger, 'POST', {}, status=401)
@@ -120,11 +122,50 @@ assert raw['profile_id'] == other_user['id']
 assert [row['id'] for row in second.api(transactions)] == [raw['id']]
 assert first.api(ledger)['items'] == [item]
 
+first.request(tokens, 'POST', {'name': 'Invalid scope', 'scope': 'admin'}, status=400)
+first.request(tokens, 'POST', {'name': '  ', 'scope': 'read'}, status=400)
+read_token = first.api(tokens, 'POST', {'name': 'Read integration'}, status=201)
+write_token = first.api(tokens, 'POST', {'name': 'Write integration', 'scope': 'read_write'}, status=201)
+assert read_token['scope'] == 'read'
+assert write_token['scope'] == 'read_write'
+assert read_token['token'].startswith('em_') and read_token['token'] != write_token['token']
+listed_tokens = first.api(tokens)
+assert len(listed_tokens) == 2
+for listed, created_token in zip(listed_tokens, (write_token, read_token)):
+    assert set(listed) == {'id', 'name', 'scope', 'created_at', 'expires_at'}
+    assert all(listed[field] == created_token[field] for field in ('id', 'name', 'scope'))
+    created_at = datetime.fromisoformat(listed['created_at'].replace('Z', '+00:00'))
+    expires_at = datetime.fromisoformat(listed['expires_at'].replace('Z', '+00:00'))
+    assert timedelta(days=29, hours=23) < expires_at - created_at <= timedelta(days=30)
+assert second.api(tokens) == []
+second.request(f'{tokens}/{read_token["id"]}', 'DELETE', status=404)
+
+read_headers = {'Authorization': 'Bearer ' + read_token['token']}
+write_headers = {'Authorization': 'Bearer ' + write_token['token']}
+assert guest.api(ledger, headers=read_headers)['items'] == [item]
+assert guest.api(balance, headers=read_headers)['balance_minor'] == -123
+guest.request(tokens, headers=write_headers, status=401)
+guest.request(tokens, 'POST', {'name': 'Nested token'}, headers=write_headers, status=401)
+guest.request(ledger, 'POST', payload, headers=read_headers, status=403)
+first.request(f'{ledger}/{item_id}', 'DELETE', headers=read_headers, status=403)
+first.request(ledger, headers={'Authorization': 'Bearer invalid'}, status=401)
+guest.request(f'{transactions}/{raw["id"]}', headers=write_headers, status=404)
+guest.request(f'{transactions}/{raw["id"]}', 'DELETE', headers=write_headers, status=404)
+
+token_item = guest.api(ledger, 'POST', payload, headers=write_headers, status=201)
+assert guest.api(f'{transactions}/{token_item["id"]}', headers=read_headers)['profile_id'] == user['id']
+guest.request(f'{ledger}/{token_item["id"]}', 'DELETE', headers=write_headers, status=204)
+first.request(f'{tokens}/{write_token["id"]}', 'DELETE', status=204)
+guest.request(ledger, headers=write_headers, status=401)
+
 first.request(logout, 'POST', status=204)
 first.request(me, status=401)
+assert guest.api(ledger, headers=read_headers)['items'] == [item]
 guest.request(me, headers={'Cookie': cookie.split(';', 1)[0]}, status=401)
 assert first.api(login, 'POST', credentials) == user
+first.request(f'{tokens}/{read_token["id"]}', 'DELETE', status=204)
+guest.request(ledger, headers=read_headers, status=401)
 assert first.api(ledger)['items'] == [item]
 first.request(f'{ledger}/{item_id}', 'DELETE', status=204)
 assert first.api(balance) == zero and first.api(summary)['items'] == []
-print('OK: assets, registration, login, logout, session revocation, access control, and ledger')
+print('OK: assets, registration, login, logout, session revocation, API token scopes and revocation, access control, and ledger')

@@ -45,8 +45,13 @@ func setupRouter(auth authHandlers) *gin.Engine {
 	api.POST("/auth/login", auth.login)
 	api.POST("/auth/logout", auth.logout)
 
-	private := api.Group("", auth.requireSession)
-	private.GET("/auth/me", auth.me)
+	session := api.Group("/auth", auth.requireSession)
+	session.GET("/me", auth.me)
+	session.GET("/tokens", auth.listAPITokens)
+	session.POST("/tokens", auth.createAPIToken)
+	session.DELETE("/tokens/:id", auth.revokeAPIToken)
+
+	private := api.Group("", auth.requireAccess)
 
 	query := func(c *gin.Context) *gorm.DB { return auth.db.WithContext(c.Request.Context()) }
 	ownProfile := func(c *gin.Context) *gorm.DB { return query(c).Where("id = ?", profileID(c)) }
@@ -79,7 +84,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("db connect: %v", err)
 	}
-	if err := db.AutoMigrate(&Profile{}, &Account{}, &Session{}, &Category{}, &Currency{}, &Transaction{}); err != nil {
+	if err := db.AutoMigrate(&Profile{}, &Account{}, &Session{}, &APIToken{}, &Category{}, &Currency{}, &Transaction{}); err != nil {
 		log.Fatalf("migrate: %v", err)
 	}
 	if err := seedUI(db); err != nil {
