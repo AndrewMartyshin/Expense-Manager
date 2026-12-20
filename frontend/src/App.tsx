@@ -113,7 +113,14 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
   }, [theme]);
 
   useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice, revision]);
+
+  useEffect(() => {
     function restoreLocation() {
+      setNotice('');
       setPage(readPage(window.location.search, walletsEnabled));
       setFilters(readFilters(window.location.search));
       setFilterFormKey((current) => current + 1);
@@ -134,6 +141,7 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
   const transfers = useResource(page === 'wallets' ? api.wallets?.transfers : undefined, revision);
 
   function updateLocation(nextPage: Page, nextFilters: Filters) {
+    setNotice('');
     const params = filterParams(nextFilters);
     if (nextPage !== 'overview' || params.size) params.set('view', nextPage);
     const url = new URL(window.location.href);
