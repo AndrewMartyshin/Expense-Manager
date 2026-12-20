@@ -3,6 +3,7 @@ import type { SummaryItem, Transaction } from './model';
 
 const colors = ['#4388e8', '#42a779', '#9b83d5', '#d6a04c', '#60a7b5', '#9298a4'];
 const paths: Record<string, string> = {
+  settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
   wallet: 'M3 6h16a2 2 0 0 1 2 2v12H5a2 2 0 0 1-2-2V6zm0 0 14-3v3 M21 11h-6v5h6',
   home: 'M3 10 12 3l9 7v11h-6v-7H9v7H3z',
   list: 'M8 5h13M8 12h13M8 19h13M3 5h1M3 12h1M3 19h1',

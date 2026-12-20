@@ -71,6 +71,8 @@ h3 { font-size: 1rem; }
   background: var(--sidebar);
   border-right: 1px solid var(--line);
 }
+.sidebar-header { display: flex; align-items: center; justify-content: space-between; min-width: 0; }
+.mobile-settings-button { display: none; }
 .sidebar nav, .sidebar-controls { display: grid; gap: .375rem; }
 .sidebar-controls { margin-top: auto; gap: .75rem; }
 .sidebar nav button, .theme-switch button {
@@ -247,11 +249,20 @@ dialog p, .transaction-form { margin-top: 1rem; }
 
 @media (max-width: 47.5rem) {
   .app-shell { grid-template-columns: minmax(0, 1fr); }
-  .sidebar { position: static; height: auto; padding: .875rem; gap: .75rem; border-right: 0; border-bottom: 1px solid var(--line); }
-  .sidebar nav { display: flex; flex-wrap: wrap; }
-  .sidebar nav button { flex: 1; justify-content: center; padding: .5625rem; font-size: .8125rem; }
-  .sidebar-controls { justify-items: start; }
-  .account-controls { width: 100%; }
+  .sidebar { position: static; height: auto; padding: .75rem 1rem .5rem; gap: .625rem; border-right: 0; border-bottom: 1px solid var(--line); }
+  .sidebar nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .125rem; }
+  .sidebar nav button { min-width: 0; flex-direction: column; justify-content: center; gap: .25rem; padding: .5rem .125rem; font-size: clamp(.625rem, 2.9vw, .75rem); text-align: center; white-space: nowrap; }
+  .sidebar nav button .icon { width: 1.1875rem; height: 1.1875rem; }
+  .sidebar-controls { display: none; }
+  .mobile-settings-button { display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; border: 1px solid var(--line); border-radius: .625rem; background: var(--surface); color: var(--text); }
+  .mobile-settings-button:hover { background: var(--control); }
+  .mobile-settings { display: grid; gap: 1.25rem; margin-top: 1.25rem; }
+  .mobile-account { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+  .mobile-account > div, .mobile-theme { display: grid; gap: .5rem; min-width: 0; }
+  .mobile-account-name { overflow-wrap: anywhere; }
+  .mobile-settings-label { color: var(--muted); font-size: .8125rem; }
+  .mobile-theme .theme-switch { width: 100%; }
+  .mobile-theme .theme-switch button { min-height: 2.5rem; font-size: .875rem; }
   .main-content { padding: 1rem; gap: .875rem; }
   .panel { padding: 1rem; }
 }
