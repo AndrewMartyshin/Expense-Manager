@@ -7,10 +7,11 @@ import "time"
 
 // Profile представляет профиль, к которому относятся финансовые операции.
 type Profile struct {
-	ID        uint      `gorm:"primaryKey" json:"id"`
-	Name      string    `gorm:"not null" json:"name"`
-	Role      string    `gorm:"not null" json:"role"`
-	CreatedAt time.Time `json:"created_at"`
+	PreventOverdraft bool      `gorm:"not null;default:false" json:"prevent_overdraft"`
+	ID               uint      `gorm:"primaryKey" json:"id"`
+	Name             string    `gorm:"not null" json:"name"`
+	Role             string    `gorm:"not null" json:"role"`
+	CreatedAt        time.Time `json:"created_at"`
 }
 
 // Category представляет категорию доходов или расходов

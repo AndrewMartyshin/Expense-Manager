@@ -72,9 +72,7 @@ h3 { font-size: 1rem; }
   border-right: 1px solid var(--line);
 }
 .sidebar-header { display: flex; align-items: center; justify-content: space-between; min-width: 0; }
-.mobile-settings-button { display: none; }
-.sidebar nav, .sidebar-controls { display: grid; gap: .375rem; }
-.sidebar-controls { margin-top: auto; gap: .75rem; }
+.sidebar nav { display: grid; gap: .375rem; }
 .sidebar nav button, .theme-switch button {
   display: flex;
   align-items: center;
@@ -253,16 +251,6 @@ dialog p, .transaction-form { margin-top: 1rem; }
   .sidebar nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .125rem; }
   .sidebar nav button { min-width: 0; flex-direction: column; justify-content: center; gap: .25rem; padding: .5rem .125rem; font-size: clamp(.625rem, 2.9vw, .75rem); text-align: center; white-space: nowrap; }
   .sidebar nav button .icon { width: 1.1875rem; height: 1.1875rem; }
-  .sidebar-controls { display: none; }
-  .mobile-settings-button { display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; border: 1px solid var(--line); border-radius: .625rem; background: var(--surface); color: var(--text); }
-  .mobile-settings-button:hover { background: var(--control); }
-  .mobile-settings { display: grid; gap: 1.25rem; margin-top: 1.25rem; }
-  .mobile-account { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
-  .mobile-account > div, .mobile-theme { display: grid; gap: .5rem; min-width: 0; }
-  .mobile-account-name { overflow-wrap: anywhere; }
-  .mobile-settings-label { color: var(--muted); font-size: .8125rem; }
-  .mobile-theme .theme-switch { width: 100%; }
-  .mobile-theme .theme-switch button { min-height: 2.5rem; font-size: .875rem; }
   .main-content { padding: 1rem; gap: .875rem; }
   .panel { padding: 1rem; }
 }
@@ -331,3 +319,40 @@ dialog p, .transaction-form { margin-top: 1rem; }
 .type-button span { font-size: 1.15rem; line-height: 1; }
 .type-button.expense[aria-pressed='true'] { background: #a52f32; border-color: #a52f32; color: #fff; }
 .type-button.income[aria-pressed='true'] { background: #176b40; border-color: #176b40; color: #fff; }
+
+/* Stock settings icon: Lucide, ISC licence, see src/icons/LICENSE. */
+.settings-icon { opacity: .9; }
+:root[data-theme='dark'] .settings-icon { filter: invert(1); }
+.settings-button {
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: .625rem;
+  background: var(--surface);
+  color: var(--text);
+}
+.settings-button:hover { background: var(--control); }
+.mobile-settings { display: grid; gap: 1.25rem; margin-top: 1.25rem; }
+.mobile-theme { display: grid; gap: .5rem; min-width: 0; }
+.mobile-settings-label { color: var(--muted); font-size: .8125rem; }
+.mobile-theme .theme-switch { width: 100%; }
+.mobile-theme .theme-switch button { min-height: 2.5rem; font-size: .875rem; }
+.overdraft-setting { display: grid; gap: .65rem; border-block: 1px solid var(--line); padding-block: 1rem; }
+.overdraft-setting p { margin: .35rem 0 0; line-height: 1.45; }
+.switch-label { display: flex; align-items: center; gap: .5rem; }
+.switch-label input { width: 1.1rem; height: 1.1rem; min-height: 0; accent-color: var(--primary); }
+
+@media (prefers-reduced-motion: no-preference) {
+  body, .sidebar, .panel, dialog, input, select, button {
+    transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+  }
+  .main-content { animation: page-enter 180ms ease-out; }
+  dialog[open] { animation: dialog-enter 180ms ease-out; }
+  dialog[open]::backdrop { animation: backdrop-enter 180ms ease-out; }
+  @keyframes page-enter { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes dialog-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
+}

@@ -134,7 +134,7 @@ export function AddTransaction({ api, categories, wallets, selectedWallet, onClo
                           setCategory(value === 'income' ? 'uncategorized_income' : 'uncategorized_expense');
                           clear('type', 'category');
                         }}>
-                  <span aria-hidden="true">{value === 'expense' ? '↓' : '↑'}</span>
+                  <span aria-hidden="true">{value === 'expense' ? '↑' : '↓'}</span>
                   {value === 'expense' ? 'Расход' : 'Доход'}
                 </button>
               ))}

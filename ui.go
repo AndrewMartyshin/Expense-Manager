@@ -161,7 +161,14 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 			{Name: "id"},
 			{Name: "created_at"},
 		}}
-		if err := conn.Clauses(returning).Create(&item).Error; err != nil {
+		err = protectedWrite(conn, profileID(ctx), func(tx *gorm.DB) error {
+			return tx.Clauses(returning).Create(&item).Error
+		})
+		if errors.Is(err, errOverdraft) {
+			fail(ctx, http.StatusConflict, "insufficient_funds")
+			return
+		}
+		if err != nil {
 			fail(ctx, 500, "db error")
 			return
 		}
@@ -216,8 +223,14 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 		if !ok {
 			return
 		}
-		result := db.WithContext(ctx.Request.Context()).Where("id = ? AND profile_id = ? AND currency = ?", id, profileID(ctx), "RUB").Delete(&Transaction{})
-		if result.Error != nil {
+		var result *gorm.DB
+		err := protectedWrite(db.WithContext(ctx.Request.Context()), profileID(ctx), func(tx *gorm.DB) error {
+			result = tx.Where("id = ? AND profile_id = ? AND currency = ?", id, profileID(ctx), "RUB").Delete(&Transaction{})
+			return result.Error
+		})
+		if errors.Is(err, errOverdraft) {
+			fail(ctx, http.StatusConflict, "insufficient_funds")
+		} else if err != nil {
 			fail(ctx, 500, "db error")
 		} else if result.RowsAffected == 0 {
 			fail(ctx, 404, "not found")

@@ -189,7 +189,13 @@ func registerWallets(group *gin.RouterGroup, db *gorm.DB) {
 		if input.IdempotencyKey != "" {
 			transfer.IdempotencyKey = &input.IdempotencyKey
 		}
-		err = conn.Create(&transfer).Error
+		err = protectedWrite(conn, owner, func(tx *gorm.DB) error {
+			return tx.Create(&transfer).Error
+		})
+		if errors.Is(err, errOverdraft) {
+			fail(ctx, http.StatusConflict, "insufficient_funds")
+			return
+		}
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
 			var existing WalletTransfer
 			err = conn.Where("profile_id = ? AND idempotency_key = ?", owner, input.IdempotencyKey).First(&existing).Error

@@ -1,9 +1,9 @@
+import settingsIcon from './icons/settings.svg';
 import { formatDate, formatMoney, today } from './model';
 import type { SummaryItem, Transaction } from './model';
 
 const colors = ['#4388e8', '#42a779', '#9b83d5', '#d6a04c', '#60a7b5', '#9298a4'];
 const paths: Record<string, string> = {
-  settings: 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z M9.7 3.4l.5-1.4h3.6l.5 1.4.3 1.2c.6.2 1.2.4 1.7.7l1.1-.6 1.3-.6 2.5 2.5-.6 1.3-.6 1.1c.3.5.5 1.1.7 1.7l1.2.3 1.4.5v3.6l-1.4.5-1.2.3c-.2.6-.4 1.2-.7 1.7l.6 1.1.6 1.3-2.5 2.5-1.3-.6-1.1-.6c-.5.3-1.1.5-1.7.7l-.3 1.2-.5 1.4h-3.6l-.5-1.4-.3-1.2c-.6-.2-1.2-.4-1.7-.7l-1.1.6-1.3.6-2.5-2.5.6-1.3.6-1.1c-.3-.5-.5-1.1-.7-1.7l-1.2-.3-1.4-.5v-3.6l1.4-.5 1.2-.3c.2-.6.4-1.2.7-1.7l-.6-1.1-.6-1.3 2.5-2.5 1.3.6 1.1.6c.5-.3 1.1-.5 1.7-.7z',
   wallet: 'M3 6h16a2 2 0 0 1 2 2v12H5a2 2 0 0 1-2-2V6zm0 0 14-3v3 M21 11h-6v5h6',
   home: 'M3 10 12 3l9 7v11h-6v-7H9v7H3z',
   list: 'M8 5h13M8 12h13M8 19h13M3 5h1M3 12h1M3 19h1',
@@ -18,6 +18,7 @@ const paths: Record<string, string> = {
   housing: 'M3 10 12 3l9 7v11H3z',
 };
 export function Icon({ name }: { name: string }) {
+  if (name === 'settings') return <img className="icon settings-icon" src={settingsIcon} alt="" />;
   return (
     <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
          strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

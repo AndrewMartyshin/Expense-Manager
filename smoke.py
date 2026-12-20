@@ -222,6 +222,63 @@ assert first.api(summary)['items'] == [{'type': 'expense', 'category': 'grocerie
 first.request(f'{tokens}/{write_token["id"]}', 'DELETE', status=204)
 guest.request(ledger, headers=write_headers, status=401)
 
+# Overdraft settings apply to each currency and remain safe under concurrent requests.
+guarded = Client()
+guarded.api(register, 'POST', {
+    'name': 'Овердрафт', 'email': f'guarded-{uuid4().hex}@example.test', 'password': 'test password for guarded',
+}, status=201)
+assert guarded.api('/api/settings') == {'prevent_overdraft': False}
+guarded.api('/api/settings', 'PATCH', {'prevent_overdraft': True})
+guarded.request(ledger, 'POST', payload, status=409)
+guarded.request(transactions, 'POST', {
+    'category_id': groceries['id'], 'currency': 'RUB', 'type': 'expense',
+    'amount_minor': 1, 'occurred_on': payload['date'],
+}, status=409)
+guarded_income = guarded.api(ledger, 'POST', {
+    'date': payload['date'], 'type': 'income', 'category': 'salary', 'amount_minor': 1000,
+}, status=201)
+guarded_cash = guarded.api(wallets, 'POST', {'name': 'Карта'}, status=201)
+guarded_main = guarded.api(wallets)[0]
+guarded.request(transfers, 'POST', {
+    'from_wallet_id': guarded_main['id'], 'to_wallet_id': guarded_cash['id'],
+    'amount_minor': 1001, 'date': payload['date'],
+}, status=409)
+guarded_transfer = guarded.api(transfers, 'POST', {
+    'from_wallet_id': guarded_main['id'], 'to_wallet_id': guarded_cash['id'],
+    'amount_minor': 400, 'date': payload['date'], 'idempotency_key': 'guarded',
+}, status=201)
+assert guarded.api(transfers, 'POST', {
+    'from_wallet_id': guarded_main['id'], 'to_wallet_id': guarded_cash['id'],
+    'amount_minor': 400, 'date': payload['date'], 'idempotency_key': 'guarded',
+}) == guarded_transfer
+guarded.request(f'{ledger}/{guarded_income["id"]}', 'DELETE', status=409)
+guarded.request(f'{transactions}/{guarded_income["id"]}', 'DELETE', status=409)
+csv_body = ('Дата;Тип;Категория;Счёт;Сумма, ₽\n'
+            '2020-01-02;Доход;Зарплата;Основной;1.00\n'
+            '2020-01-02;Расход;Продукты;Основной;100.00\n').encode()
+csv_request = Request(base + '/api/ui/transactions/import', data=csv_body, method='POST',
+                      headers={'Content-Type': 'text/csv'})
+try:
+    guarded.opener.open(csv_request, timeout=10)
+    raise AssertionError('CSV import should reject an overdraft')
+except HTTPError as error:
+    assert error.code == 409 and json.loads(error.read())['error'] == 'insufficient_funds'
+assert guarded.api(wallets)[0]['balance_minor'] == 600
+guarded_token = guarded.api(tokens, 'POST', {'name': 'write', 'scope': 'read_write'}, status=201)
+guarded_headers = {'Authorization': 'Bearer ' + guarded_token['token']}
+
+def concurrent_expense():
+    return Client().request(ledger, 'POST', {**payload, 'amount_minor': 400}, status=(201, 409), headers=guarded_headers)[1]
+
+with ThreadPoolExecutor(max_workers=2) as pool:
+    responses = list(pool.map(lambda _: concurrent_expense(), range(2)))
+assert sum(json.loads(result).get('error') == 'insufficient_funds' for result in responses) == 1
+assert guarded.api(wallets)[0]['balance_minor'] == 200
+guarded.api('/api/settings', 'PATCH', {'prevent_overdraft': False})
+guarded.api(ledger, 'POST', {**payload, 'amount_minor': 500}, status=201)
+guarded.request('/api/settings', 'PATCH', {'prevent_overdraft': True}, status=409)
+assert guarded.api('/api/settings') == {'prevent_overdraft': False}
+
 first.request(logout, 'POST', status=204)
 first.request(me, status=401)
 assert guest.api(ledger, headers=read_headers)['items'] == [item]

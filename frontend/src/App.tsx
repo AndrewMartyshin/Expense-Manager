@@ -1,3 +1,7 @@
+import overviewIcon from './icons/house.svg?url';
+import transactionsIcon from './icons/list.svg?url';
+import walletsIcon from './icons/wallet.svg?url';
+import analyticsIcon from './icons/chart-no-axes-combined.svg?url';
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError, isDemo } from './api';
@@ -94,7 +98,7 @@ function readPage(search: string, walletsEnabled: boolean): Page {
   return filterParams(readFilters(search)).size ? 'transactions' : 'overview';
 }
 
-export function App({ api, account, mobileAccount }: { api: Api; account?: ReactNode; mobileAccount?: ReactNode }) {
+export function App({ api, account }: { api: Api; account?: ReactNode }) {
   const walletsEnabled = Boolean(api.wallets);
   const [page, setPage] = useState(() => readPage(window.location.search, walletsEnabled));
   const [theme, setTheme] = useState<Theme>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
@@ -108,6 +112,10 @@ export function App({ api, account, mobileAccount }: { api: Api; account?: React
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [notice, setNotice] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsBusy, setSettingsBusy] = useState(false);
+  const [preventOverdraft, setPreventOverdraft] = useState<boolean | null>(null);
+  const [settingsError, setSettingsError] = useState('');
+  const [settingsRevision, setSettingsRevision] = useState(0);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -117,15 +125,6 @@ export function App({ api, account, mobileAccount }: { api: Api; account?: React
       // Theme still applies when storage is unavailable.
     }
   }, [theme]);
-
-  useEffect(() => {
-    const desktop = window.matchMedia('(min-width: 47.5625rem)');
-    function closeOnDesktop() {
-      if (desktop.matches) setSettingsOpen(false);
-    }
-    desktop.addEventListener('change', closeOnDesktop);
-    return () => desktop.removeEventListener('change', closeOnDesktop);
-  }, []);
 
   useEffect(() => {
     if (!notice) return;
@@ -156,6 +155,40 @@ export function App({ api, account, mobileAccount }: { api: Api; account?: React
   const summary = useResource(page === 'overview' || page === 'analytics' ? loadSummary : undefined, revision);
   const wallets = useResource(api.wallets?.list, revision);
   const transfers = useResource(page === 'wallets' ? api.wallets?.transfers : undefined, revision);
+  const settings = useResource(settingsOpen ? api.settings?.get : undefined, settingsRevision);
+
+  useEffect(() => {
+    if (settings.data) setPreventOverdraft(settings.data.prevent_overdraft);
+  }, [settings.data]);
+
+  useEffect(() => {
+    const icons: Record<Page, string> = { overview: overviewIcon, transactions: transactionsIcon, wallets: walletsIcon, analytics: analyticsIcon };
+    let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.type = 'image/svg+xml';
+    link.href = icons[page];
+  }, [page]);
+
+  async function changeOverdraft(preventOverdraft: boolean) {
+    if (!api.settings || settingsBusy) return;
+    setSettingsBusy(true);
+    setSettingsError('');
+    setPreventOverdraft(preventOverdraft);
+    try {
+      await api.settings.update(preventOverdraft);
+      setSettingsRevision((current) => current + 1);
+    } catch (error) {
+      setPreventOverdraft(settings.data?.prevent_overdraft ?? null);
+      setSettingsError(error instanceof ApiError ? error.message : 'Не удалось сохранить настройку.');
+    } finally {
+      setSettingsBusy(false);
+    }
+  }
+
 
   function updateLocation(nextPage: Page, nextFilters: Filters) {
     setNotice('');
@@ -221,7 +254,7 @@ export function App({ api, account, mobileAccount }: { api: Api; account?: React
       <aside className="sidebar">
         <div className="sidebar-header">
           <Brand />
-          <button type="button" className="mobile-settings-button" aria-label="Настройки"
+          <button type="button" className="settings-button" aria-label="Настройки"
                   onClick={() => setSettingsOpen(true)}>
             <Icon name="settings" />
           </button>
@@ -240,19 +273,8 @@ export function App({ api, account, mobileAccount }: { api: Api; account?: React
             </button>
           ))}
         </nav>
-        <div className="sidebar-controls">
-          {account}
-          <div className="theme-switch" role="group" aria-label="Тема оформления">
-            <button type="button" aria-label="Светлая тема" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>
-              <Icon name="sun" />Светлая
-            </button>
-            <button type="button" aria-label="Тёмная тема" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>
-              <Icon name="moon" />Тёмная
-            </button>
-          </div>
-        </div>
       </aside>
-      <main className="main-content">
+      <main key={page} className="main-content">
         <div className="page-heading">
           <h1>{pages[page].label}</h1>
           {page === 'wallets' ? (
@@ -443,9 +465,29 @@ export function App({ api, account, mobileAccount }: { api: Api; account?: React
         )}
       </main>
       {settingsOpen && (
-        <Dialog title="Настройки" busy={false} onClose={() => setSettingsOpen(false)}>
+        <Dialog title="Настройки" busy={settingsBusy} onClose={() => setSettingsOpen(false)}>
           <div className="mobile-settings">
-            {mobileAccount}
+            {account}
+            {api.settings && (
+              <div className="overdraft-setting">
+                <div>
+                  <strong>Запрет овердрафта</strong>
+                  <p className="muted">Запретить операции, после которых баланс счёта станет отрицательным.</p>
+                </div>
+                {settings.error ? (
+                  <button type="button" className="text-button" onClick={() => setSettingsRevision((value) => value + 1)}>Повторить</button>
+                ) : (
+                  <label className="switch-label">
+                    <input type="checkbox" role="switch" aria-label="Запрет овердрафта"
+                           checked={preventOverdraft ?? false}
+                           disabled={preventOverdraft === null || settingsBusy}
+                           onChange={(event) => changeOverdraft(event.target.checked)} />
+                    <span>{preventOverdraft ? 'Включён' : 'Выключен'}</span>
+                  </label>
+                )}
+                {(settingsError || settings.error) && <p className="error" role="alert">{settingsError || settings.error}</p>}
+              </div>
+            )}
             <div className="mobile-theme">
               <span className="mobile-settings-label">Тема оформления</span>
               <div className="theme-switch" role="group" aria-label="Тема оформления">
@@ -459,7 +501,7 @@ export function App({ api, account, mobileAccount }: { api: Api; account?: React
             </div>
           </div>
           <div className="actions dialog-actions">
-            <button type="button" className="button" onClick={() => setSettingsOpen(false)}>Закрыть</button>
+            <button type="button" className="button" disabled={settingsBusy} onClick={() => setSettingsOpen(false)}>Закрыть</button>
           </div>
         </Dialog>
       )}
