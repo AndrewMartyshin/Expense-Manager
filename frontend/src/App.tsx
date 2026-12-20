@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError, isDemo } from './api';
 import type { Api } from './api';
+import { Icon, CashChart, SpendingChart, Recent } from './Dashboard';
+import { defaultFilters } from './model';
 import { FiltersForm } from './FiltersForm';
 import { filterParams, formatDate, formatMoney, readFilters, typeLabel } from './model';
 import type { Filters, SummaryItem, Transaction, TransactionType } from './model';
@@ -73,6 +75,9 @@ function SummaryTable({ type, items, categoryName }: {
 type OpenDialog = { kind: 'add' } | { kind: 'delete'; transaction: Transaction };
 
 export function App({ api }: { api: Api }) {
+  const [page, setPage] = useState<'overview' | 'transactions' | 'analytics'>(() => window.location.search ? 'transactions' : 'overview');
+  const [theme, setTheme] = useState(() => { try { return localStorage.getItem('expense-theme') ?? 'light'; } catch { return 'light'; } });
+  useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('expense-theme', theme); } catch {} }, [theme]);
   const [filters, setFilters] = useState(() => readFilters(window.location.search));
   const [filterFormKey, setFilterFormKey] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -91,6 +96,10 @@ export function App({ api }: { api: Api }) {
   const { date_from, date_to } = filters;
   const loadTransactions = useCallback((signal: AbortSignal) => api.transactions(filters, signal), [api, filters]);
   const loadSummary = useCallback((signal: AbortSignal) => api.summary({ date_from, date_to }, signal), [api, date_from, date_to]);
+  const loadOverview = useCallback((signal: AbortSignal) => api.transactions(defaultFilters, signal), [api]);
+  const loadOverviewSummary = useCallback((signal: AbortSignal) => api.summary({date_from:'', date_to:''}, signal), [api]);
+  const overview = useResource(loadOverview, revision);
+  const overviewSummary = useResource(loadOverviewSummary, revision);
   const categories = useResource(api.categories, revision);
   const balance = useResource(api.balance, revision);
   const transactions = useResource(loadTransactions, revision);
@@ -126,33 +135,42 @@ export function App({ api }: { api: Api }) {
 
   return (
     <>
-      <header className="site-header">
-        <div className="container header-inner">
-          <span className="brand">РасходМенеджер</span>
-          {isDemo && <span className="demo-label">Деморежим</span>}
+      <aside className="sidebar">
+        <div className="brand"><span className="brand-icon"><Icon name="wallet"/></span>ExpenseManager</div>
+        {isDemo && <span className="demo-label">Деморежим</span>}
+        <nav aria-label="Разделы приложения">
+          <button className={page==='overview'?'active':''} aria-current={page==='overview'?'page':undefined} onClick={()=>setPage('overview')}><Icon name="home"/>Обзор</button>
+          <button className={page==='transactions'?'active':''} aria-current={page==='transactions'?'page':undefined} onClick={()=>setPage('transactions')}><Icon name="list"/>Транзакции</button>
+          <button className={page==='analytics'?'active':''} aria-current={page==='analytics'?'page':undefined} onClick={()=>setPage('analytics')}><Icon name="chart"/>Аналитика</button>
+        </nav>
+        <div className="theme-switch" aria-label="Тема оформления"><button aria-label="Светлая тема" aria-pressed={theme==='light'} onClick={()=>setTheme('light')}><Icon name="sun"/>Светлая</button><button aria-label="Тёмная тема" aria-pressed={theme==='dark'} onClick={()=>setTheme('dark')}><Icon name="moon"/>Тёмная</button></div>
+      </aside>
+      <main className="main-content">
+        <div className="page-heading"><div><h1>{page==='overview'?'Обзор':page==='transactions'?'Транзакции':'Аналитика'}</h1><p className="muted">{page==='overview'?'Ваши финансы под контролем':page==='transactions'?'История доходов и расходов':'Распределение финансов по категориям'}</p></div>
+          <button type="button" className="button primary" disabled={!categories.data?.length} onClick={() => openDialog({ kind: 'add' })}><Icon name="plus"/> Новая операция</button>
         </div>
-      </header>
-      <main className="container main-content">
-        <div className="page-heading">
-          <h1>Транзакции</h1>
-          <button type="button" className="button primary" disabled={!categories.data?.length} onClick={() => openDialog({ kind: 'add' })}>
-            Добавить транзакцию
-          </button>
-        </div>
-
+        <div role="status">{notice && <p className="notice">{notice}</p>}</div>
+        {page==='overview' && <>
         <section className="panel balance" aria-labelledby="balance-title">
           <h2 id="balance-title">Баланс за всё время</h2>
           <Result state={balance} retry={refresh}>
             {(data) => (
               <dl className="balance-values">
-                <div><dt>Остаток</dt><dd>{formatMoney(data.balance_minor)}</dd></div>
-                <div><dt>Доходы</dt><dd className="income">{formatMoney(data.income_minor)}</dd></div>
-                <div><dt>Расходы</dt><dd className="expense">{formatMoney(data.expense_minor)}</dd></div>
+                <div><dt>Общий баланс <Icon name="wallet"/></dt><dd>{formatMoney(data.balance_minor)}</dd></div>
+                <div><dt>Доходы <Icon name="income"/></dt><dd className="income">{formatMoney(data.income_minor)}</dd></div>
+                <div><dt>Расходы <Icon name="expense"/></dt><dd className="expense">{formatMoney(data.expense_minor)}</dd></div>
               </dl>
             )}
           </Result>
         </section>
 
+        <div className="dashboard-grid">
+          <section className="panel"><div className="section-heading"><h2>Доходы и расходы</h2><span className="muted">6 месяцев</span></div><Result state={overview} retry={refresh}>{({items})=><CashChart items={items}/>}</Result></section>
+          <section className="panel"><h2>Структура расходов</h2><Result state={overviewSummary} retry={refresh}>{({items})=><SpendingChart items={items} categoryName={categoryName}/>}</Result></section>
+        </div>
+        <section className="panel"><div className="section-heading"><h2>Последние операции</h2><button className="text-button" onClick={()=>setPage('transactions')}>Все операции ›</button></div><Result state={overview} retry={refresh}>{({items})=><Recent items={items} categoryName={categoryName}/>}</Result></section>
+        </>}
+        {page==='transactions' &&
         <section className="panel" aria-labelledby="register-title">
           <div className="section-heading">
             <h2 id="register-title">Реестр транзакций</h2>
@@ -165,7 +183,7 @@ export function App({ api }: { api: Api }) {
             </div>
           )}
           <FiltersForm key={filterFormKey} filters={filters} categories={categories.data ?? []} onChange={applyFilters} />
-          <div role="status">{notice && <p className="notice">{notice}</p>}</div>
+
           <Result state={transactions} retry={refresh}>
             {({ items }) => items.length === 0 ? <p className="muted empty">По выбранным фильтрам транзакций пока нет.</p> : (
               <div className="table-scroll" role="region" aria-label="Таблица транзакций" tabIndex={0}>
@@ -205,6 +223,10 @@ export function App({ api }: { api: Api }) {
           </Result>
         </section>
 
+        }
+        {page==='analytics' && <>
+        <section className="panel"><h2>Период анализа</h2><FiltersForm key={filterFormKey} filters={filters} categories={categories.data ?? []} onChange={applyFilters}/></section>
+        <section className="panel"><h2>Структура расходов за выбранный период</h2><Result state={summary} retry={refresh}>{({items})=><SpendingChart items={items} categoryName={categoryName}/>}</Result></section>
         <section className="panel" aria-labelledby="summary-title">
           <div className="section-heading">
             <h2 id="summary-title">Итоги по категориям</h2>
@@ -222,6 +244,7 @@ export function App({ api }: { api: Api }) {
             )}
           </Result>
         </section>
+        </>}
       </main>
       {dialog?.kind === 'add' && categories.data && (
         <AddTransaction api={api} categories={categories.data} onClose={() => setDialog(null)} onSuccess={finishMutation} />
