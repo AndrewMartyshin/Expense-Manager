@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ApiError, isDemo } from './api';
+import { ApiError } from './api';
 import type { Api } from './api';
 import { FiltersForm } from './FiltersForm';
 import { filterParams, formatDate, formatMoney, readFilters, typeLabel } from './model';
@@ -126,12 +126,6 @@ export function App({ api }: { api: Api }) {
 
   return (
     <>
-      <header className="site-header">
-        <div className="container header-inner">
-          <span className="brand">РасходМенеджер</span>
-          {isDemo && <span className="demo-label">Деморежим</span>}
-        </div>
-      </header>
       <main className="container main-content">
         <div className="page-heading">
           <h1>Транзакции</h1>

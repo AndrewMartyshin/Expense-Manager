@@ -129,3 +129,10 @@ dialog p, .transaction-form { margin-top: 1rem; }
   .balance-values > :first-child { grid-column: 1 / -1; }
   .summary-grid { grid-template-columns: 1fr; }
 }
+
+.auth-content { width: min(100% - 2rem, 26rem); margin-block: clamp(2rem, 10vh, 6rem) 2rem; }
+.auth-content .panel { padding: 1.5rem; }
+.auth-form { margin-top: 1.25rem; }
+.auth-form fieldset { display: grid; gap: .875rem; padding: 0; margin: 0; min-width: 0; border: 0; }
+.auth-switch { margin-top: .75rem; }
+.account-name { overflow-wrap: anywhere; font-size: .875rem; }
