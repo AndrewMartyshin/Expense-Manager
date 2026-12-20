@@ -21,6 +21,10 @@ export interface WalletApi {
 
 export interface Api {
   wallets?: WalletApi;
+  settings?: {
+    get(signal: AbortSignal): Promise<{ prevent_overdraft: boolean }>;
+    update(preventOverdraft: boolean): Promise<{ prevent_overdraft: boolean }>;
+  };
   importCsv?(file: File): Promise<{ count: number }>;
   categories(signal: AbortSignal): Promise<Category[]>;
   transactions(filters: Filters, signal: AbortSignal): Promise<{ items: Transaction[]; count: number }>;
@@ -44,6 +48,8 @@ const authErrors: Record<string, string> = {
   invalid_csv_size: 'Файл должен содержать от 1 до 1000 операций и занимать не более 2 МБ.',
   invalid_csv_row: 'Проверьте дату, тип, категорию, счёт и сумму в указанной строке.',
   'invalid category': 'Выберите категорию для типа этой операции.',
+  insufficient_funds: 'Недостаточно средств на счёте. Овердрафт отключён.',
+  negative_balance: 'Сначала пополните счета с отрицательным балансом.',
   invalid_wallet: 'Выберите доступный счёт.',
   invalid_wallet_name: 'Укажите название длиной до 80 символов.',
   wallet_name_taken: 'Счёт с таким названием уже есть.',
@@ -140,6 +146,12 @@ export function createHttpApi(profileId: number, onUnauthorized: () => void): Ap
     importCsv: (file) => privateRequest('/ui/transactions/import', {
       method: 'POST', headers: { 'Content-Type': 'text/csv; charset=utf-8' }, body: file,
     }),
+    settings: {
+      get: (signal) => privateRequest('/settings', { signal }),
+      update: (preventOverdraft) => privateRequest('/settings', {
+        ...json({ prevent_overdraft: preventOverdraft }), method: 'PATCH',
+      }),
+    },
     wallets: {
       list: (signal) => privateRequest('/wallets', { signal }),
       create: (name) => privateRequest('/wallets', json({ name })),

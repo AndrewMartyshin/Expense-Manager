@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/csv"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -88,9 +89,14 @@ func importCSV(db *gorm.DB) gin.HandlerFunc {
 			}
 			items = append(items, Transaction{ProfileID: owner, WalletID: &walletID, CategoryID: categoryID, Currency: "RUB", Type: kind, AmountMinor: minor, OccurredOn: date})
 		}
-		if err := conn.Transaction(func(tx *gorm.DB) error {
+		err = protectedWrite(conn, owner, func(tx *gorm.DB) error {
 			return tx.CreateInBatches(&items, 200).Error
-		}); err != nil {
+		})
+		if errors.Is(err, errOverdraft) {
+			fail(ctx, http.StatusConflict, "insufficient_funds")
+			return
+		}
+		if err != nil {
 			fail(ctx, http.StatusInternalServerError, "db error")
 			return
 		}

@@ -128,18 +128,7 @@ export function AuthGate() {
 
   if (session.state === 'signed-in' && api) {
     return (
-      <App api={api} mobileAccount={
-        <div className="mobile-account">
-          <div>
-            <span className="mobile-settings-label">Профиль</span>
-            <strong className="mobile-account-name">{session.user.name}</strong>
-          </div>
-          <button className="button" type="button" disabled={loggingOut} onClick={logout}>
-            {loggingOut ? 'Выходим…' : 'Выйти'}
-          </button>
-          {logoutError && <p className="error" role="alert">{logoutError}</p>}
-        </div>
-      } account={
+      <App api={api} account={
         <div className="account-controls">
           <div className="actions">
             <span className="account-name">{session.user.name}</span>

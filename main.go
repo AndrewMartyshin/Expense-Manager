@@ -61,6 +61,7 @@ func setupRouter(auth authHandlers) *gin.Engine {
 	registerRecords[Category](private, "/categories", "id", "id ASC", query, nil)
 	registerRecords[Currency](private, "/currencies", "code", "code ASC", query, nil)
 	registerRecords[Transaction](private, "/transactions", "id", "occurred_on DESC, id DESC", ownTransactions, createTransaction(auth.db))
+	registerSettings(private, auth.db)
 	registerWallets(private, auth.db)
 	registerUI(private.Group("/ui"), auth.db)
 
