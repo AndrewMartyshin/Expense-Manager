@@ -21,6 +21,7 @@ export interface WalletApi {
 
 export interface Api {
   wallets?: WalletApi;
+  importCsv?(file: File): Promise<{ count: number }>;
   categories(signal: AbortSignal): Promise<Category[]>;
   transactions(filters: Filters, signal: AbortSignal): Promise<{ items: Transaction[]; count: number }>;
   balance(signal: AbortSignal): Promise<Balance>;
@@ -38,6 +39,9 @@ const authErrors: Record<string, string> = {
   session_required: 'Сессия завершена. Войдите снова.',
   invalid_token_name: 'Укажите имя токена длиной до 80 символов.',
   invalid_token_scope: 'Выберите права токена.',
+  invalid_csv_header: 'Проверьте заголовок CSV по образцу.',
+  invalid_csv_size: 'Файл должен содержать от 1 до 1000 операций и занимать не более 2 МБ.',
+  invalid_csv_row: 'Проверьте дату, тип, категорию, счёт и сумму в указанной строке.',
   invalid_wallet: 'Выберите доступный счёт.',
   invalid_wallet_name: 'Укажите название длиной до 80 символов.',
   wallet_name_taken: 'Счёт с таким названием уже есть.',
@@ -65,7 +69,8 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       ? 'Проверьте введённые данные.'
       : 'Сервер не смог обработать запрос. Попробуйте ещё раз.';
     const code = body?.error;
-    const message = typeof code === 'string' && Object.hasOwn(authErrors, code) ? authErrors[code] : fallback;
+    let message = typeof code === 'string' && Object.hasOwn(authErrors, code) ? authErrors[code] : fallback;
+    if (code === 'invalid_csv_row' && Number.isInteger(body?.row)) message += ` Строка ${body.row}.`;
     throw new ApiError(message, fields, response.status);
   }
 
@@ -130,6 +135,9 @@ export function createHttpApi(profileId: number, onUnauthorized: () => void): Ap
   }
 
   return {
+    importCsv: (file) => privateRequest('/ui/transactions/import', {
+      method: 'POST', headers: { 'Content-Type': 'text/csv; charset=utf-8' }, body: file,
+    }),
     wallets: {
       list: (signal) => privateRequest('/wallets', { signal }),
       create: (name) => privateRequest('/wallets', json({ name })),
