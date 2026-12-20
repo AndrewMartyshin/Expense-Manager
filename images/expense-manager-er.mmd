@@ -1,0 +1,60 @@
+%% Expense Manager / PostgreSQL / development @ 7a18adb
+%% PK — первичный ключ. FK — внешний ключ. UK — уникальное поле.
+%% NULL отмечен в комментарии к полю. Остальные поля обязательны.
+%% UNIQUE transactions(profile_id, idempotency_key).
+%% ON DELETE CASCADE для accounts.profile_id и sessions.account_id.
+%% ON DELETE RESTRICT для внешних ключей transactions.
+erDiagram
+    direction LR
+
+    profiles ||--o| accounts : "profile_id"
+    accounts ||..o{ sessions : "account_id"
+    profiles ||..o{ transactions : "profile_id"
+    categories ||..o{ transactions : "category_id"
+    currencies ||..o{ transactions : "currency"
+
+    profiles {
+        bigint id PK
+        text name
+        text role
+        timestamptz created_at "NULL"
+    }
+
+    accounts {
+        bigint profile_id PK, FK
+        varchar(254) email UK
+        bytea password_hash
+    }
+
+    sessions {
+        varchar(64) token_hash PK
+        bigint account_id FK
+        timestamptz expires_at
+    }
+
+    categories {
+        bigint id PK
+        text code UK
+        text name
+        text type "income / expense"
+    }
+
+    currencies {
+        varchar(3) code PK
+        text name
+        bigint minor_units ">= 0"
+    }
+
+    transactions {
+        bigint id PK
+        bigint profile_id FK
+        bigint category_id FK
+        varchar(3) currency FK
+        text type "income / expense"
+        bigint amount_minor "> 0"
+        date occurred_on
+        text description "NULL"
+        text idempotency_key "NULL"
+        timestamptz created_at "NULL"
+        timestamptz updated_at "NULL"
+    }
