@@ -28,6 +28,9 @@ const authErrors: Record<string, string> = {
   email_taken: 'Аккаунт с этим адресом уже существует.',
   invalid_credentials: 'Неверная почта или пароль.',
   session_required: 'Сессия завершена. Войдите снова.',
+  invalid_token_name: 'Укажите имя токена длиной до 80 символов.',
+  invalid_token_scope: 'Выберите права токена.',
+  token_not_found: 'Этот токен уже отозван.',
 };
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -42,7 +45,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     const fields: FieldIssue[] = Array.isArray(body?.fields) ? body.fields : [];
-    if (response.status === 404 && options?.method === 'DELETE') {
+    if (response.status === 404 && options?.method === 'DELETE' && path.startsWith('/ui/transactions/')) {
       throw new ApiError('Эта транзакция уже удалена.', [], response.status);
     }
     const fallback = response.status === 400
@@ -83,7 +86,23 @@ export const authApi = {
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
 };
 
-export function createHttpApi(profileId: number, onUnauthorized: () => void): Api {
+export type TokenScope = 'read' | 'read_write';
+
+export interface APIToken {
+  id: number;
+  name: string;
+  scope: TokenScope;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface TokenApi {
+  list(signal: AbortSignal): Promise<APIToken[]>;
+  create(input: { name: string; scope: TokenScope }): Promise<APIToken & { token: string }>;
+  revoke(id: number): Promise<void>;
+}
+
+export function createHttpApi(profileId: number, onUnauthorized: () => void): Api & { tokens: TokenApi } {
   async function privateRequest<T>(path: string, options?: RequestInit): Promise<T> {
     const headers = new Headers(options?.headers);
     headers.set('X-Expense-Profile', String(profileId));
@@ -98,6 +117,11 @@ export function createHttpApi(profileId: number, onUnauthorized: () => void): Ap
   }
 
   return {
+    tokens: {
+      list: (signal) => privateRequest('/auth/tokens', { signal }),
+      create: (input) => privateRequest('/auth/tokens', json(input)),
+      revoke: (id) => privateRequest(`/auth/tokens/${id}`, { method: 'DELETE' }),
+    },
     categories: (signal) => privateRequest('/categories', { signal }),
     transactions: (filters, signal) => {
       const params = filterParams(filters);
