@@ -7,6 +7,7 @@ import { FiltersForm } from './FiltersForm';
 import { defaultFilters, filterParams, formatDate, formatMoney, presetPeriod, readFilters, typeLabel } from './model';
 import type { Filters, SummaryItem, Transaction, TransactionType } from './model';
 import { AddTransaction, DeleteTransaction } from './TransactionDialogs';
+import { ImportDialog } from './ImportDialog';
 import { TransferTable, WalletDialog, WalletTable } from './Wallets';
 
 type Resource<T> = { data?: T; error?: string };
@@ -73,7 +74,7 @@ function SummaryTable({ type, items, categoryName }: {
   );
 }
 
-type OpenDialog = { kind: 'add' | 'wallet' | 'transfer' } | { kind: 'delete'; transaction: Transaction };
+type OpenDialog = { kind: 'add' | 'wallet' | 'transfer' | 'import' } | { kind: 'delete'; transaction: Transaction };
 type Theme = 'light' | 'dark';
 
 const pages = {
@@ -337,8 +338,9 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
           <section className="panel" aria-labelledby="register-title">
             <div className="section-heading">
               <h2 id="register-title">Реестр транзакций</h2>
-              <div className="actions">
+              <div className="actions csv-actions">
                 {transactions.data && <span className="muted">Записей: {transactions.data.count}</span>}
+                {api.importCsv && <button type="button" className="button" onClick={() => openDialog({ kind: 'import' })}>Загрузить CSV</button>}
                 <button type="button" className="button" disabled={!transactions.data || Boolean(transactions.error)} onClick={exportCsv}>Выгрузить CSV</button>
               </div>
             </div>
@@ -423,6 +425,9 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
       {(dialog?.kind === 'wallet' || dialog?.kind === 'transfer') && api.wallets && (
         <WalletDialog kind={dialog.kind} api={api.wallets} wallets={wallets.data ?? []}
                       onClose={() => setDialog(null)} onSuccess={finishMutation} />
+      )}
+      {dialog?.kind === 'import' && api.importCsv && (
+        <ImportDialog upload={api.importCsv} onClose={() => setDialog(null)} onSuccess={finishMutation} />
       )}
       {dialog?.kind === 'delete' && (
         <DeleteTransaction

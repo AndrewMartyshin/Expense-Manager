@@ -79,20 +79,7 @@ export function FiltersForm({ filters, categories, wallets, onChange, periodOnly
           </label>
         </>
       )}
-      <label>
-        Выбрать месяц
-        <input type="month" onChange={(event) => {
-          const month = event.target.value;
-          if (!/^\d{4}-\d{2}$/.test(month)) return;
-          const [year, number] = month.split('-').map(Number);
-          const lastDay = new Date(Date.UTC(year, number, 0)).getUTCDate();
-          const next = { ...draft, date_from: month + '-01', date_to: month + '-' + String(lastDay).padStart(2, '0') };
-          setDraft(next);
-          setError('');
-          onChange(next);
-        }} />
-      </label>
-      <div className="actions filter-actions" aria-label="Быстрый выбор периода">
+      <div className="actions filter-actions period-presets" aria-label="Быстрый выбор периода">
         {([
           ['week', 'Последняя неделя'],
           ['month', 'Последний месяц'],

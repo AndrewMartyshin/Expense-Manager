@@ -84,7 +84,7 @@ function APITokensDialog({ api, onClose }: { api: TokenApi; onClose: () => void 
       <p>
         <a className="text-button" href={`${apiDocsUrl}#операции-и-отчёты-веб-интерфейса`}
            target="_blank" rel="noopener noreferrer">
-          Маршруты операций и отчётов
+          Документация API
         </a>
       </p>
       <form onSubmit={create}>
@@ -156,9 +156,6 @@ export function TokenManagementButton({ api }: { api: TokenApi }) {
   return (
     <>
       <button className="button" type="button" onClick={() => setOpen(true)}>API-токены</button>
-      <a className="text-button" href={apiDocsUrl} target="_blank" rel="noopener noreferrer">
-        Документация API
-      </a>
       {open && <APITokensDialog api={api} onClose={() => setOpen(false)} />}
     </>
   );

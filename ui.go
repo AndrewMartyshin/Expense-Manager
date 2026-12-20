@@ -123,6 +123,7 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 		}
 		ctx.JSON(200, gin.H{"items": items})
 	})
+	group.POST("/transactions/import", importCSV(db))
 	group.POST("/transactions", func(ctx *gin.Context) {
 		var input struct {
 			WalletID    *uint  `json:"wallet_id" binding:"omitempty,min=1,max=9223372036854775807"`
