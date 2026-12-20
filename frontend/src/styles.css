@@ -18,6 +18,10 @@
   --chart-expense: #4388e8;
 }
 
+.sidebar-header {
+  font-size: clamp(14px, 1.2vw, 18px);
+}
+
 :root[data-theme='dark'] {
   color-scheme: dark;
   --bg: #111214;
