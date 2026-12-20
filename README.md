@@ -1,43 +1,40 @@
-# РасходМенеджер — базовый CRD backend
+# РасходМенеджер
 
-Go + Gin + GORM + Postgres. Create / Read / Delete для profiles, categories, currencies, transactions.
+Веб-приложение для учёта личных доходов и расходов. Бэкенд использует Go, Gin, GORM и PostgreSQL, интерфейс собран на React и TypeScript.
 
 ## Запуск
 
 ```bash
-docker compose up -d          # Postgres на :5432
-go mod tidy                   # подтянуть зависимости
-go run .                      # сервер на :8080, таблицы создаются автоматически
+docker compose up --build -d --wait
 ```
 
-Переменные окружения: `DATABASE_URL`, `PORT`.
+Откройте `http://localhost:8080`, зарегистрируйтесь с именем, почтой и паролем и добавьте первую операцию. После регистрации вход выполняется автоматически.
 
-## Эндпоинты
+Для локальной разработки запустите PostgreSQL командой `docker compose up -d db`, бэкенд командой `go run .` из корня, а фронтенд командами `npm ci` и `npm run dev` из `frontend`. Нужны Go 1.25 или новее и Node.js 22.12 или новее.
+
+`DATABASE_URL` и `PORT` настраивают бэкенд при запуске через Go. В Docker Compose внешний порт приложения задаёт `APP_PORT`. При размещении за HTTPS-прокси задайте `SESSION_COOKIE_SECURE=true`.
+
+## API
 
 | Метод | Путь | Действие |
 | --- | --- | --- |
-| POST / GET | `/api/profiles` | создать / список |
-| GET / DELETE | `/api/profiles/:id` | получить / удалить |
-| POST / GET | `/api/categories` | то же |
-| GET / DELETE | `/api/categories/:id` | то же |
-| POST / GET | `/api/currencies` | то же |
-| GET / DELETE | `/api/currencies/:code` | то же (ключ — код валюты) |
-| POST / GET | `/api/transactions` | то же (список: свежие сверху) |
-| GET / DELETE | `/api/transactions/:id` | то же |
+| POST | `/api/auth/register` | Создать аккаунт и сессию. Тело JSON содержит `name`, `email`, `password` |
+| POST | `/api/auth/login` | Войти по `email` и `password` |
+| GET | `/api/auth/me` | Получить `id`, `name` и `email` текущего пользователя |
+| POST | `/api/auth/logout` | Завершить текущую сессию |
+| GET | `/api/profiles`, `/api/profiles/:id` | Прочитать свой профиль |
+| GET | `/api/categories`, `/api/categories/:id` | Прочитать справочник категорий |
+| GET | `/api/currencies`, `/api/currencies/:code` | Прочитать справочник валют |
+| GET, POST | `/api/transactions` | Прочитать или добавить свои операции |
+| GET, DELETE | `/api/transactions/:id` | Прочитать или удалить свою операцию |
+| GET, POST | `/api/ui/transactions` | Прочитать или добавить свои рублёвые операции |
+| DELETE | `/api/ui/transactions/:id` | Удалить свою рублёвую операцию |
+| GET | `/api/ui/balance`, `/api/ui/summary` | Получить свой баланс и сводку по категориям |
 
-## Быстрая проверка
+Вход и регистрация устанавливают cookie сессии на семь дней. Для запросов к закрытым маршрутам отправляйте эту cookie. Владельца новой операции сервер определяет по сессии. `amount_minor` хранит сумму в минимальных единицах валюты. Повторный `POST /api/transactions` с тем же `idempotency_key` для того же аккаунта возвращает уже созданную запись.
 
-```bash
-curl -X POST localhost:8080/api/profiles   -d '{"name":"Аня"}'
-curl -X POST localhost:8080/api/currencies -d '{"code":"RUB","name":"Рубль","minor_units":2}'
-curl -X POST localhost:8080/api/categories -d '{"code":"food","name":"Продукты","type":"expense"}'
-curl -X POST localhost:8080/api/transactions -d '{
-  "profile_id":1,"category_id":1,"currency":"RUB","type":"expense",
-  "amount_minor":45050,"occurred_on":"2026-11-26","description":"Пятёрочка",
-  "idempotency_key":"abc-1"}'
-curl localhost:8080/api/transactions
-curl -X DELETE localhost:8080/api/transactions/1
-```
+При обновлении существующей базы операции и профили сохраняются. Зарегистрированный пользователь получает новый профиль с пустым реестром. Для восстановления доступа к старым операциям администратор базы может перенести их на подтверждённый профиль владельца.
 
-`amount_minor` — сумма в минимальных единицах (45050 = 450,50 ₽).
-Повторный POST с тем же `idempotency_key` для того же профиля вернёт уже созданную операцию (200), а не дубль.
+## Проверка
+
+`python3 smoke.py http://localhost:8080` проверяет сборку фронтенда, вход, выход, разграничение доступа между двумя аккаунтами и операции с расходами. `./verify-compose.sh` запускает ту же проверку в отдельном Compose-проекте и проверяет сохранение аккаунта после пересоздания контейнеров.

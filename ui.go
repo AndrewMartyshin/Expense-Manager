@@ -20,12 +20,8 @@ type uiItem struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-func seedUI(db *gorm.DB) (uint, error) {
-	profile := Profile{Name: "Основной", Role: "ui"}
-	err := db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where(&profile).FirstOrCreate(&profile).Error; err != nil {
-			return err
-		}
+func seedUI(db *gorm.DB) error {
+	return db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&Currency{Code: "RUB", Name: "Рубль", MinorUnits: 2}).Error; err != nil {
 			return err
 		}
@@ -45,7 +41,6 @@ func seedUI(db *gorm.DB) (uint, error) {
 		}
 		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&categories).Error
 	})
-	return profile.ID, err
 }
 
 func uiPeriod(ctx *gin.Context, query *gorm.DB) (*gorm.DB, bool) {
@@ -71,9 +66,9 @@ func uiPeriod(ctx *gin.Context, query *gorm.DB) (*gorm.DB, bool) {
 	return query, true
 }
 
-func registerUI(group *gin.RouterGroup, db *gorm.DB, profileID uint) {
+func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 	ledger := func(ctx *gin.Context) *gorm.DB {
-		return db.WithContext(ctx.Request.Context()).Table("transactions AS t").Joins("JOIN categories AS c ON c.id = t.category_id").Where("t.profile_id = ? AND t.currency = ?", profileID, "RUB")
+		return db.WithContext(ctx.Request.Context()).Table("transactions AS t").Joins("JOIN categories AS c ON c.id = t.category_id").Where("t.profile_id = ? AND t.currency = ?", profileID(ctx), "RUB")
 	}
 	group.GET("/transactions", func(ctx *gin.Context) {
 		query, ok := uiPeriod(ctx, ledger(ctx))
@@ -148,11 +143,11 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB, profileID uint) {
 			fail(ctx, 500, "db error")
 			return
 		}
-		item := Transaction{ProfileID: profileID, CategoryID: category.ID, Currency: "RUB", Type: input.Type, AmountMinor: input.AmountMinor, OccurredOn: date}
+		item := Transaction{ProfileID: profileID(ctx), CategoryID: category.ID, Currency: "RUB", Type: input.Type, AmountMinor: input.AmountMinor, OccurredOn: date}
 		returning := clause.Returning{Columns: []clause.Column{
-    {Name: "id"},
-    {Name: "created_at"},
-}}
+			{Name: "id"},
+			{Name: "created_at"},
+		}}
 		if err := conn.Clauses(returning).Create(&item).Error; err != nil {
 			fail(ctx, 500, "db error")
 			return
@@ -164,7 +159,7 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB, profileID uint) {
 		if !ok {
 			return
 		}
-		result := db.WithContext(ctx.Request.Context()).Where("id = ? AND profile_id = ? AND currency = ?", id, profileID, "RUB").Delete(&Transaction{})
+		result := db.WithContext(ctx.Request.Context()).Where("id = ? AND profile_id = ? AND currency = ?", id, profileID(ctx), "RUB").Delete(&Transaction{})
 		if result.Error != nil {
 			fail(ctx, 500, "db error")
 		} else if result.RowsAffected == 0 {
