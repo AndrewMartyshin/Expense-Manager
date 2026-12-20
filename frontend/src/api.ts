@@ -1,5 +1,5 @@
 import { filterParams, periodParams } from './model';
-import type { Balance, Category, Filters, Period, SummaryItem, Transaction, TransactionInput } from './model';
+import type { Balance, Category, Filters, Period, SummaryItem, Transaction, TransactionInput, Transfer, TransferInput, Wallet } from './model';
 
 interface FieldIssue {
   field: string;
@@ -12,7 +12,15 @@ export class ApiError extends Error {
   }
 }
 
+export interface WalletApi {
+  list(signal: AbortSignal): Promise<Wallet[]>;
+  create(name: string): Promise<Wallet>;
+  transfers(signal: AbortSignal): Promise<Transfer[]>;
+  transfer(input: TransferInput & { idempotency_key: string }): Promise<Transfer>;
+}
+
 export interface Api {
+  wallets?: WalletApi;
   categories(signal: AbortSignal): Promise<Category[]>;
   transactions(filters: Filters, signal: AbortSignal): Promise<{ items: Transaction[]; count: number }>;
   balance(signal: AbortSignal): Promise<Balance>;
@@ -30,6 +38,11 @@ const authErrors: Record<string, string> = {
   session_required: 'Сессия завершена. Войдите снова.',
   invalid_token_name: 'Укажите имя токена длиной до 80 символов.',
   invalid_token_scope: 'Выберите права токена.',
+  invalid_wallet: 'Выберите доступный счёт.',
+  invalid_wallet_name: 'Укажите название длиной до 80 символов.',
+  wallet_name_taken: 'Счёт с таким названием уже есть.',
+  invalid_transfer: 'Укажите два разных счёта и сумму перевода.',
+  transfer_key_conflict: 'Этот перевод уже был отправлен с другими данными.',
   token_not_found: 'Этот токен уже отозван.',
 };
 
@@ -117,6 +130,12 @@ export function createHttpApi(profileId: number, onUnauthorized: () => void): Ap
   }
 
   return {
+    wallets: {
+      list: (signal) => privateRequest('/wallets', { signal }),
+      create: (name) => privateRequest('/wallets', json({ name })),
+      transfers: (signal) => privateRequest('/transfers', { signal }),
+      transfer: (input) => privateRequest('/transfers', json(input)),
+    },
     tokens: {
       list: (signal) => privateRequest('/auth/tokens', { signal }),
       create: (input) => privateRequest('/auth/tokens', json(input)),

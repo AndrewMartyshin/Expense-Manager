@@ -7,6 +7,7 @@ import { FiltersForm } from './FiltersForm';
 import { defaultFilters, filterParams, formatDate, formatMoney, readFilters, typeLabel } from './model';
 import type { Filters, SummaryItem, Transaction, TransactionType } from './model';
 import { AddTransaction, DeleteTransaction } from './TransactionDialogs';
+import { TransferTable, WalletDialog, WalletTable } from './Wallets';
 
 type Resource<T> = { data?: T; error?: string };
 
@@ -72,27 +73,29 @@ function SummaryTable({ type, items, categoryName }: {
   );
 }
 
-type OpenDialog = { kind: 'add' } | { kind: 'delete'; transaction: Transaction };
+type OpenDialog = { kind: 'add' | 'wallet' | 'transfer' } | { kind: 'delete'; transaction: Transaction };
 type Theme = 'light' | 'dark';
 
 const pages = {
   overview: { label: 'Обзор', icon: 'home' },
   transactions: { label: 'Транзакции', icon: 'list' },
+  wallets: { label: 'Счета', icon: 'wallet' },
   analytics: { label: 'Аналитика', icon: 'chart' },
 } as const;
 
 type Page = keyof typeof pages;
 const pageKeys = Object.keys(pages) as Page[];
 
-function readPage(search: string): Page {
+function readPage(search: string, walletsEnabled: boolean): Page {
   const params = new URLSearchParams(search);
   const page = pageKeys.find((key) => key === params.get('view'));
-  if (page) return page;
+  if (page && (page !== 'wallets' || walletsEnabled)) return page;
   return filterParams(readFilters(search)).size ? 'transactions' : 'overview';
 }
 
 export function App({ api, account }: { api: Api; account?: ReactNode }) {
-  const [page, setPage] = useState(() => readPage(window.location.search));
+  const walletsEnabled = Boolean(api.wallets);
+  const [page, setPage] = useState(() => readPage(window.location.search, walletsEnabled));
   const [theme, setTheme] = useState<Theme>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
   const [filters, setFilters] = useState(() => readFilters(window.location.search));
   const [filterFormKey, setFilterFormKey] = useState(0);
@@ -111,13 +114,13 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
 
   useEffect(() => {
     function restoreLocation() {
-      setPage(readPage(window.location.search));
+      setPage(readPage(window.location.search, walletsEnabled));
       setFilters(readFilters(window.location.search));
       setFilterFormKey((current) => current + 1);
     }
     window.addEventListener('popstate', restoreLocation);
     return () => window.removeEventListener('popstate', restoreLocation);
-  }, []);
+  }, [walletsEnabled]);
 
   const transactionFilters = page === 'overview' ? defaultFilters : filters;
   const { date_from, date_to } = page === 'overview' ? defaultFilters : filters;
@@ -125,8 +128,10 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
   const loadSummary = useCallback((signal: AbortSignal) => api.summary({ date_from, date_to }, signal), [api, date_from, date_to]);
   const categories = useResource(api.categories, revision);
   const balance = useResource(page === 'overview' ? api.balance : undefined, revision);
-  const transactions = useResource(page === 'analytics' ? undefined : loadTransactions, revision);
-  const summary = useResource(page === 'transactions' ? undefined : loadSummary, revision);
+  const transactions = useResource(page === 'overview' || page === 'transactions' ? loadTransactions : undefined, revision);
+  const summary = useResource(page === 'overview' || page === 'analytics' ? loadSummary : undefined, revision);
+  const wallets = useResource(api.wallets?.list, revision);
+  const transfers = useResource(page === 'wallets' ? api.wallets?.transfers : undefined, revision);
 
   function updateLocation(nextPage: Page, nextFilters: Filters) {
     const params = filterParams(nextFilters);
@@ -169,7 +174,7 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
         <Brand />
         {isDemo && <span className="demo-label">Деморежим</span>}
         <nav aria-label="Разделы приложения">
-          {pageKeys.map((key) => (
+          {pageKeys.filter((key) => key !== 'wallets' || walletsEnabled).map((key) => (
             <button key={key} type="button" aria-current={page === key ? 'page' : undefined}
                     onClick={() => updateLocation(key, filters)}>
               <Icon name={pages[key].icon} />{pages[key].label}
@@ -191,12 +196,28 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
       <main className="main-content">
         <div className="page-heading">
           <h1>{pages[page].label}</h1>
-          <button type="button" className="button primary" disabled={!categories.data?.length}
-                  onClick={() => openDialog({ kind: 'add' })}>
-            <Icon name="plus" />Новая операция
-          </button>
+          {page === 'wallets' ? (
+            <div className="actions">
+              <button type="button" className="button" disabled={(wallets.data?.length ?? 0) < 2}
+                      onClick={() => openDialog({ kind: 'transfer' })}>Перевод</button>
+              <button type="button" className="button primary" onClick={() => openDialog({ kind: 'wallet' })}>
+                <Icon name="plus" />Новый счёт
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="button primary" disabled={!categories.data?.length || (walletsEnabled && !wallets.data?.length)}
+                    onClick={() => openDialog({ kind: 'add' })}>
+              <Icon name="plus" />Новая операция
+            </button>
+          )}
         </div>
-        {categories.error && (
+        {wallets.error && page !== 'wallets' && (
+          <div className="load-error">
+            <p className="error" role="alert">Не удалось загрузить счета.</p>
+            <button type="button" className="text-button" onClick={refresh}>Повторить</button>
+          </div>
+        )}
+        {categories.error && page !== 'wallets' && (
           <div className="load-error">
             <p className="error" role="alert">Не удалось загрузить категории.</p>
             <button type="button" className="text-button" onClick={refresh}>Повторить</button>
@@ -248,13 +269,35 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
           </>
         )}
 
+        {page === 'wallets' && (
+          <>
+            <section className="panel" aria-labelledby="wallet-balances-title">
+              <h2 id="wallet-balances-title">Остатки по счетам</h2>
+              <Result state={wallets} retry={refresh}>
+                {(items) => <WalletTable wallets={items} showTransactions={(id) => {
+                  updateLocation('transactions', { ...defaultFilters, wallet_id: String(id) });
+                  setFilterFormKey((current) => current + 1);
+                }} />}
+              </Result>
+            </section>
+            <section className="panel" aria-labelledby="transfers-title">
+              <h2 id="transfers-title">История переводов</h2>
+              {wallets.data && (
+                <Result state={transfers} retry={refresh}>
+                  {(items) => <TransferTable transfers={items} wallets={wallets.data ?? []} />}
+                </Result>
+              )}
+            </section>
+          </>
+        )}
+
         {page === 'transactions' && (
           <section className="panel" aria-labelledby="register-title">
             <div className="section-heading">
               <h2 id="register-title">Реестр транзакций</h2>
               {transactions.data && <span className="muted">Записей: {transactions.data.count}</span>}
             </div>
-            <FiltersForm key={filterFormKey} filters={filters} categories={categories.data ?? []} onChange={applyFilters} />
+            <FiltersForm key={filterFormKey} filters={filters} categories={categories.data ?? []} wallets={wallets.data} onChange={applyFilters} />
             <Result state={transactions} retry={refresh}>
               {({ items }) => items.length === 0 ? <p className="muted empty">По выбранным фильтрам транзакций пока нет.</p> : (
                 <div className="table-scroll" role="region" aria-label="Таблица транзакций" tabIndex={0}>
@@ -264,6 +307,7 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
                         <th scope="col" aria-sort={filters.sort === 'asc' ? 'ascending' : 'descending'}>Дата</th>
                         <th scope="col">Тип</th>
                         <th scope="col">Категория</th>
+                        {walletsEnabled && <th scope="col">Счёт</th>}
                         <th scope="col" className="amount">Сумма</th>
                         <th scope="col" className="row-action">Действия</th>
                       </tr>
@@ -274,6 +318,7 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
                           <td className="date"><time dateTime={item.date}>{formatDate(item.date)}</time></td>
                           <td>{typeLabel[item.type]}</td>
                           <td>{categoryName(item.category)}</td>
+                          {walletsEnabled && <td>{wallets.data?.find((wallet) => wallet.id === item.wallet_id)?.name ?? "—"}</td>}
                           <td className={`amount transaction-amount ${item.type}`}>
                             {item.type === 'income' ? '+' : '−'}{formatMoney(item.amount_minor)}
                           </td>
@@ -328,7 +373,11 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
         )}
       </main>
       {dialog?.kind === 'add' && categories.data && (
-        <AddTransaction api={api} categories={categories.data} onClose={() => setDialog(null)} onSuccess={finishMutation} />
+        <AddTransaction api={api} categories={categories.data} wallets={wallets.data} selectedWallet={page === 'transactions' ? filters.wallet_id : undefined} onClose={() => setDialog(null)} onSuccess={finishMutation} />
+      )}
+      {(dialog?.kind === 'wallet' || dialog?.kind === 'transfer') && api.wallets && (
+        <WalletDialog kind={dialog.kind} api={api.wallets} wallets={wallets.data ?? []}
+                      onClose={() => setDialog(null)} onSuccess={finishMutation} />
       )}
       {dialog?.kind === 'delete' && (
         <DeleteTransaction

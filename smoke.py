@@ -1,5 +1,6 @@
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from html.parser import HTMLParser
 from http.cookiejar import CookieJar
@@ -27,7 +28,8 @@ class Client:
             response = error
         with response:
             body = response.read()
-            assert response.code == status, (method, path, response.code, body)
+            expected = status if isinstance(status, tuple) else (status,)
+            assert response.code in expected, (method, path, response.code, body)
             return response.headers, body
 
     def api(self, *args, **kwargs):
@@ -67,7 +69,9 @@ login = '/api/auth/login'
 logout = '/api/auth/logout'
 me = '/api/auth/me'
 tokens = '/api/auth/tokens'
-for path in (ledger, balance, summary, transactions, '/api/profiles', '/api/categories', '/api/currencies', me):
+wallets = '/api/wallets'
+transfers = '/api/transfers'
+for path in (ledger, balance, summary, transactions, wallets, transfers, '/api/profiles', '/api/categories', '/api/currencies', me):
     guest.request(path, status=401)
 guest.request(ledger, 'POST', {}, status=401)
 guest.request(transactions + '/1', 'DELETE', status=401)
@@ -155,6 +159,51 @@ guest.request(f'{transactions}/{raw["id"]}', 'DELETE', headers=write_headers, st
 token_item = guest.api(ledger, 'POST', payload, headers=write_headers, status=201)
 assert guest.api(f'{transactions}/{token_item["id"]}', headers=read_headers)['profile_id'] == user['id']
 guest.request(f'{ledger}/{token_item["id"]}', 'DELETE', headers=write_headers, status=204)
+[main_wallet] = first.api(wallets)
+[other_wallet] = second.api(wallets)
+assert main_wallet == {'id': item['wallet_id'], 'name': 'Основной', 'balance_minor': -123, 'is_default': True}
+assert other_wallet['id'] == raw['wallet_id'] and other_wallet['balance_minor'] == -50
+assert guest.api(wallets, headers=read_headers) == [main_wallet]
+guest.request(wallets, 'POST', {'name': 'Наличные'}, headers=read_headers, status=403)
+cash = guest.api(wallets, 'POST', {'name': ' Наличные '}, headers=write_headers, status=201)
+assert cash['name'] == 'Наличные' and cash['balance_minor'] == 0 and not cash['is_default']
+first.request(wallets, 'POST', {'name': 'Наличные'}, status=409)
+first.request(ledger, 'POST', {**payload, 'wallet_id': other_wallet['id']}, status=400)
+first.request(transactions, 'POST', {
+    'wallet_id': other_wallet['id'], 'category_id': groceries['id'], 'currency': 'RUB',
+    'type': 'expense', 'amount_minor': 50, 'occurred_on': payload['date'],
+}, status=400)
+assert first.api(f'{ledger}?wallet_id={other_wallet["id"]}')['items'] == []
+first.request(f'{ledger}?wallet_id=0', status=400)
+cash_item = first.api(ledger, 'POST', {**payload, 'wallet_id': cash['id']}, status=201)
+assert first.api(f'{ledger}?wallet_id={cash["id"]}')['items'] == [cash_item]
+first.request(f'{ledger}/{cash_item["id"]}', 'DELETE', status=204)
+
+transfer = {
+    'from_wallet_id': main_wallet['id'], 'to_wallet_id': cash['id'],
+    'amount_minor': 200, 'date': payload['date'], 'idempotency_key': 'transfer-smoke',
+}
+guest.request(transfers, 'POST', transfer, headers=read_headers, status=403)
+first.request(transfers, 'POST', {**transfer, 'to_wallet_id': main_wallet['id']}, status=400)
+first.request(transfers, 'POST', {**transfer, 'to_wallet_id': other_wallet['id']}, status=400)
+first.request(transfers, 'POST', {**transfer, 'amount_minor': 0}, status=400)
+assert first.api(transfers) == []
+def submit_transfer():
+    return Client().api(transfers, 'POST', transfer, status=(200, 201), headers=write_headers)
+
+
+with ThreadPoolExecutor(max_workers=2) as pool:
+    created, retried = pool.submit(submit_transfer), pool.submit(submit_transfer)
+    created, retried = created.result(), retried.result()
+assert created == retried
+first.request(transfers, 'POST', {**transfer, 'amount_minor': 201}, status=409)
+assert guest.api(transfers, headers=read_headers) == [created]
+assert second.api(transfers) == []
+assert first.api(wallets) == [{**main_wallet, 'balance_minor': -323}, {**cash, 'balance_minor': 200}]
+assert second.api(wallets) == [other_wallet]
+assert first.api(balance) == {'income_minor': 0, 'expense_minor': 123, 'balance_minor': -123}
+assert first.api(summary)['items'] == [{'type': 'expense', 'category': 'groceries', 'amount_minor': 123}]
+
 first.request(f'{tokens}/{write_token["id"]}', 'DELETE', status=204)
 guest.request(ledger, headers=write_headers, status=401)
 
@@ -168,4 +217,4 @@ guest.request(ledger, headers=read_headers, status=401)
 assert first.api(ledger)['items'] == [item]
 first.request(f'{ledger}/{item_id}', 'DELETE', status=204)
 assert first.api(balance) == zero and first.api(summary)['items'] == []
-print('OK: assets, registration, login, logout, session revocation, API token scopes and revocation, access control, and ledger')
+print('OK: assets, registration, login, logout, session revocation, API token scopes and revocation, access control, ledger, wallets, and transfers')
