@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { ApiError } from './api';
 import type { Api } from './api';
 import { formatDate, formatMoney, isCalendarDate, parseAmount, today } from './model';
-import type { Category, Transaction, TransactionInput, TransactionType } from './model';
+import type { Category, Transaction, TransactionInput, TransactionType, Wallet } from './model';
 
 interface DialogProps {
   title: string;
@@ -47,7 +47,15 @@ type InputField = keyof TransactionInput;
 type FormErrors = Partial<Record<InputField, string>>;
 const formFields: InputField[] = ['type', 'category', 'date', 'amount_minor'];
 
-export function AddTransaction({ api, categories, onClose, onSuccess }: MutationProps & { categories: Category[] }) {
+export function AddTransaction({ api, categories, wallets, selectedWallet, onClose, onSuccess }: MutationProps & {
+  categories: Category[];
+  wallets?: Wallet[];
+  selectedWallet?: string;
+}) {
+  const [walletId, setWalletId] = useState(
+    () => wallets?.find((wallet) => String(wallet.id) === selectedWallet)?.id
+      ?? wallets?.find((wallet) => wallet.is_default)?.id,
+  );
   const [type, setType] = useState<TransactionType>('expense');
   const [category, setCategory] = useState('');
   const [date, setDate] = useState(today);
@@ -92,7 +100,7 @@ export function AddTransaction({ api, categories, onClose, onSuccess }: Mutation
 
     setBusy(true);
     try {
-      await api.add({ type, category, date, amount_minor: amountMinor });
+      await api.add({ type, category, date, amount_minor: amountMinor, wallet_id: walletId });
       onSuccess('Транзакция добавлена.');
     } catch (error) {
       if (error instanceof ApiError) {
@@ -140,6 +148,14 @@ export function AddTransaction({ api, categories, onClose, onSuccess }: Mutation
             </select>
             {fieldError('category')}
           </label>
+          {wallets && (
+            <label>
+              Счёт
+              <select value={walletId} onChange={(event) => setWalletId(Number(event.target.value))}>
+                {wallets.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
+              </select>
+            </label>
+          )}
           <label>
             Дата
             <input type="date" value={date} max={today()} required {...fieldAttributes('date')} onChange={(event) => {

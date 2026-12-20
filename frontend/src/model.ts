@@ -7,6 +7,7 @@ export interface Category {
 }
 
 export interface TransactionInput {
+  wallet_id?: number;
   type: TransactionType;
   category: string;
   date: string;
@@ -23,7 +24,26 @@ export interface Period {
   date_to: string;
 }
 
+export interface Wallet {
+  id: number;
+  name: string;
+  balance_minor: number;
+  is_default: boolean;
+}
+
+export interface TransferInput {
+  from_wallet_id: number;
+  to_wallet_id: number;
+  amount_minor: number;
+  date: string;
+}
+
+export interface Transfer extends TransferInput {
+  id: number;
+}
+
 export interface Filters extends Period {
+  wallet_id?: string;
   category: string;
   sort: 'asc' | 'desc';
 }
@@ -98,6 +118,7 @@ export function periodParams(period: Period) {
 
 export function filterParams(filters: Filters) {
   const params = periodParams(filters);
+  if (filters.wallet_id) params.set('wallet_id', filters.wallet_id);
   if (filters.category) params.set('category', filters.category);
   if (filters.sort === 'asc') params.set('sort', filters.sort);
   return params;
@@ -107,8 +128,10 @@ export function readFilters(search: string): Filters {
   const params = new URLSearchParams(search);
   const dateFrom = params.get('date_from') ?? '';
   const dateTo = params.get('date_to') ?? '';
+  const walletId = params.get('wallet_id') ?? '';
 
   return {
+    wallet_id: /^[1-9]\d{0,18}$/.test(walletId) ? walletId : undefined,
     date_from: isCalendarDate(dateFrom) ? dateFrom : '',
     date_to: isCalendarDate(dateTo) ? dateTo : '',
     category: params.get('category') ?? '',

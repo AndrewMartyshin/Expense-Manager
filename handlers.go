@@ -100,6 +100,7 @@ func parseID(c *gin.Context, pk string) (any, bool) {
 func createTransaction(conn *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var in struct {
+			WalletID       *uint  `json:"wallet_id" binding:"omitempty,min=1,max=9223372036854775807"`
 			CategoryID     uint   `json:"category_id" binding:"required"`
 			Currency       string `json:"currency" binding:"required,len=3"`
 			Type           string `json:"type" binding:"required,oneof=income expense"`
@@ -138,6 +139,11 @@ func createTransaction(conn *gorm.DB) gin.HandlerFunc {
 			}
 		}
 
+		walletID, ok := transactionWallet(c, db, in.WalletID)
+		if !ok {
+			return
+		}
+		tx.WalletID = walletID
 		err = db.Create(&tx).Error
 		switch {
 		case errors.Is(err, gorm.ErrForeignKeyViolated):

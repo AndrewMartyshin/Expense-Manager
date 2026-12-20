@@ -1,16 +1,17 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { defaultFilters } from './model';
-import type { Category, Filters } from './model';
+import type { Category, Filters, Wallet } from './model';
 
 interface Props {
   filters: Filters;
   categories: Category[];
   onChange: (filters: Filters) => void;
   periodOnly?: boolean;
+  wallets?: Wallet[];
 }
 
-export function FiltersForm({ filters, categories, onChange, periodOnly = false }: Props) {
+export function FiltersForm({ filters, categories, wallets, onChange, periodOnly = false }: Props) {
   const [draft, setDraft] = useState(filters);
   const [error, setError] = useState('');
 
@@ -57,6 +58,18 @@ export function FiltersForm({ filters, categories, onChange, periodOnly = false 
               {categories.map((category) => <option key={category.code} value={category.code}>{category.name}</option>)}
             </select>
           </label>
+          {wallets && (
+            <label>
+              Счёт
+              <select value={draft.wallet_id ?? ''} onChange={(event) => update('wallet_id', event.target.value)}>
+                <option value="">Все счета</option>
+                {draft.wallet_id && !wallets.some((wallet) => String(wallet.id) === draft.wallet_id) && (
+                  <option value={draft.wallet_id}>Счёт недоступен</option>
+                )}
+                {wallets.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
+              </select>
+            </label>
+          )}
           <label>
             Сортировка
             <select value={draft.sort} onChange={(event) => update('sort', event.target.value === 'asc' ? 'asc' : 'desc')}>

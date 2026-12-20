@@ -12,6 +12,7 @@ import (
 )
 
 type uiItem struct {
+	WalletID    uint      `json:"wallet_id"`
 	ID          string    `json:"id"`
 	Category    string    `json:"category"`
 	Type        string    `json:"type"`
@@ -75,6 +76,10 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 		if !ok {
 			return
 		}
+		query, ok = walletFilter(ctx, query)
+		if !ok {
+			return
+		}
 		if category := ctx.Query("category"); category != "" {
 			query = query.Where("c.code = ?", category)
 		}
@@ -83,7 +88,7 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 			order = "t.occurred_on ASC, t.id ASC"
 		}
 		items := []uiItem{}
-		err := query.Select("t.id::text AS id, c.code AS category, t.type, t.amount_minor, to_char(t.occurred_on, 'YYYY-MM-DD') AS date, t.created_at").Order(order).Scan(&items).Error
+		err := query.Select("t.id::text AS id, t.wallet_id, c.code AS category, t.type, t.amount_minor, to_char(t.occurred_on, 'YYYY-MM-DD') AS date, t.created_at").Order(order).Scan(&items).Error
 		if err != nil {
 			fail(ctx, 500, "db error")
 			return
@@ -118,6 +123,7 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 	})
 	group.POST("/transactions", func(ctx *gin.Context) {
 		var input struct {
+			WalletID    *uint  `json:"wallet_id" binding:"omitempty,min=1,max=9223372036854775807"`
 			Category    string `json:"category" binding:"required"`
 			Type        string `json:"type" binding:"oneof=income expense"`
 			Date        string `json:"date" binding:"required"`
@@ -127,14 +133,14 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 			fail(ctx, 400, "invalid transaction")
 			return
 		}
-		date, err := time.Parse(time.DateOnly, input.Date)
-		if err != nil || date.Year() < 1 || input.Date > time.Now().UTC().Add(3*time.Hour).Format(time.DateOnly) {
+		date, valid := ledgerDate(input.Date)
+		if !valid {
 			fail(ctx, 400, "invalid date")
 			return
 		}
 		var category Category
 		conn := db.WithContext(ctx.Request.Context())
-		err = conn.Where("code = ? AND type = ?", input.Category, input.Type).First(&category).Error
+		err := conn.Where("code = ? AND type = ?", input.Category, input.Type).First(&category).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			fail(ctx, 400, "invalid category")
 			return
@@ -143,7 +149,11 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 			fail(ctx, 500, "db error")
 			return
 		}
-		item := Transaction{ProfileID: profileID(ctx), CategoryID: category.ID, Currency: "RUB", Type: input.Type, AmountMinor: input.AmountMinor, OccurredOn: date}
+		walletID, ok := transactionWallet(ctx, conn, input.WalletID)
+		if !ok {
+			return
+		}
+		item := Transaction{WalletID: walletID, ProfileID: profileID(ctx), CategoryID: category.ID, Currency: "RUB", Type: input.Type, AmountMinor: input.AmountMinor, OccurredOn: date}
 		returning := clause.Returning{Columns: []clause.Column{
 			{Name: "id"},
 			{Name: "created_at"},
@@ -152,7 +162,7 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 			fail(ctx, 500, "db error")
 			return
 		}
-		ctx.JSON(http.StatusCreated, uiItem{ID: strconv.FormatUint(uint64(item.ID), 10), Category: category.Code, Type: item.Type, AmountMinor: item.AmountMinor, Date: input.Date, CreatedAt: item.CreatedAt})
+		ctx.JSON(http.StatusCreated, uiItem{WalletID: *walletID, ID: strconv.FormatUint(uint64(item.ID), 10), Category: category.Code, Type: item.Type, AmountMinor: item.AmountMinor, Date: input.Date, CreatedAt: item.CreatedAt})
 	})
 	group.DELETE("/transactions/:id", func(ctx *gin.Context) {
 		id, ok := parseID(ctx, "id")

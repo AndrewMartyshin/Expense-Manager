@@ -90,6 +90,9 @@ func (a authHandlers) register(c *gin.Context) {
 		if err := db.Create(&profile).Error; err != nil {
 			return err
 		}
+		if err := db.Create(&Wallet{ProfileID: profile.ID, Name: defaultWalletName}).Error; err != nil {
+			return err
+		}
 		if err := db.Create(&Account{ProfileID: profile.ID, Email: input.Email, PasswordHash: hash}).Error; err != nil {
 			return err
 		}

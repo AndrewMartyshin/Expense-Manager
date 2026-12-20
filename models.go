@@ -34,9 +34,10 @@ type Currency struct {
 // категорией и валютой. Сумма хранится в минимальных единицах валюты
 // (например, в копейках для RUB), а направление операции задаётся полем Type.
 type Transaction struct {
-	ID         uint `gorm:"primaryKey" json:"id"`
-	ProfileID  uint `gorm:"not null;index;uniqueIndex:ux_tx_profile_idem" json:"profile_id"`
-	CategoryID uint `gorm:"not null;index" json:"category_id"`
+	WalletID   *uint `gorm:"index:idx_transactions_wallet" json:"wallet_id"`
+	ID         uint  `gorm:"primaryKey" json:"id"`
+	ProfileID  uint  `gorm:"not null;index;uniqueIndex:ux_tx_profile_idem" json:"profile_id"`
+	CategoryID uint  `gorm:"not null;index" json:"category_id"`
 	// Колонка называется currency (как на схеме) и ссылается на currencies.code.
 	Currency    string    `gorm:"size:3;not null" json:"currency"`
 	Type        string    `gorm:"not null;check:chk_tx_type,type IN ('income','expense')" json:"type"`
@@ -50,6 +51,7 @@ type Transaction struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 
 	// Связи нужны только для создания внешних ключей в БД, в JSON не отдаём.
+	Wallet      Wallet   `gorm:"constraint:OnDelete:RESTRICT" json:"-"`
 	Profile     Profile  `gorm:"constraint:OnDelete:RESTRICT" json:"-"`
 	Category    Category `gorm:"constraint:OnDelete:RESTRICT" json:"-"`
 	CurrencyRef Currency `gorm:"foreignKey:Currency;references:Code;constraint:OnDelete:RESTRICT" json:"-"`

@@ -61,6 +61,7 @@ func setupRouter(auth authHandlers) *gin.Engine {
 	registerRecords[Category](private, "/categories", "id", "id ASC", query, nil)
 	registerRecords[Currency](private, "/currencies", "code", "code ASC", query, nil)
 	registerRecords[Transaction](private, "/transactions", "id", "occurred_on DESC, id DESC", ownTransactions, createTransaction(auth.db))
+	registerWallets(private, auth.db)
 	registerUI(private.Group("/ui"), auth.db)
 
 	return r
@@ -84,8 +85,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("db connect: %v", err)
 	}
-	if err := db.AutoMigrate(&Profile{}, &Account{}, &Session{}, &APIToken{}, &Category{}, &Currency{}, &Transaction{}); err != nil {
+	if err := db.AutoMigrate(&Profile{}, &Account{}, &Session{}, &APIToken{}, &Category{}, &Currency{}, &Wallet{}, &Transaction{}, &WalletTransfer{}); err != nil {
 		log.Fatalf("migrate: %v", err)
+	}
+	if err := backfillWallets(db); err != nil {
+		log.Fatalf("backfill wallets: %v", err)
 	}
 	if err := seedUI(db); err != nil {
 		log.Fatalf("seed dictionaries: %v", err)
