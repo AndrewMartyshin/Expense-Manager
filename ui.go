@@ -167,6 +167,50 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 		}
 		ctx.JSON(http.StatusCreated, uiItem{WalletID: *walletID, ID: strconv.FormatUint(uint64(item.ID), 10), Category: category.Code, Type: item.Type, AmountMinor: item.AmountMinor, Date: input.Date, CreatedAt: item.CreatedAt})
 	})
+	group.PATCH("/transactions/:id/category", func(ctx *gin.Context) {
+		id, ok := parseID(ctx, "id")
+		if !ok {
+			return
+		}
+		var input struct {
+			Category string `json:"category" binding:"required,max=100"`
+		}
+		if err := ctx.ShouldBindJSON(&input); err != nil {
+			fail(ctx, http.StatusBadRequest, "invalid category")
+			return
+		}
+		conn := db.WithContext(ctx.Request.Context())
+		var item Transaction
+		err := conn.Where("id = ? AND profile_id = ? AND currency = ?", id, profileID(ctx), "RUB").First(&item).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			fail(ctx, http.StatusNotFound, "not found")
+			return
+		}
+		if err != nil {
+			fail(ctx, http.StatusInternalServerError, "db error")
+			return
+		}
+		var category Category
+		err = conn.Where("code = ? AND type = ?", input.Category, item.Type).First(&category).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			fail(ctx, http.StatusBadRequest, "invalid category")
+			return
+		}
+		if err != nil {
+			fail(ctx, http.StatusInternalServerError, "db error")
+			return
+		}
+		result := conn.Model(&Transaction{}).
+			Where("id = ? AND profile_id = ? AND currency = ? AND type = ?", id, profileID(ctx), "RUB", item.Type).
+			Update("category_id", category.ID)
+		if result.Error != nil {
+			fail(ctx, http.StatusInternalServerError, "db error")
+		} else if result.RowsAffected == 0 {
+			fail(ctx, http.StatusNotFound, "not found")
+		} else {
+			ctx.Status(http.StatusNoContent)
+		}
+	})
 	group.DELETE("/transactions/:id", func(ctx *gin.Context) {
 		id, ok := parseID(ctx, "id")
 		if !ok {

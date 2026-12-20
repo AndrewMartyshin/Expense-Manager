@@ -92,6 +92,7 @@ Vite проксирует API на `http://127.0.0.1:8080`. Если порт Go
 | GET, POST | `/api/transactions` | Прочитать или добавить свои операции |
 | GET, DELETE | `/api/transactions/:id` | Прочитать или удалить свою операцию |
 | GET, POST | `/api/ui/transactions` | Прочитать или добавить свои рублёвые операции |
+| PATCH | `/api/ui/transactions/:id/category` | Изменить категорию своей рублёвой операции, передав `{"category":"transport"}` |
 | DELETE | `/api/ui/transactions/:id` | Удалить свою рублёвую операцию |
 | GET, POST | `/api/wallets` | Прочитать свои счета с остатками в копейках или создать счёт |
 | GET, POST | `/api/transfers` | Прочитать историю или записать рублёвый перевод между своими счетами |

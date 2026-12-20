@@ -27,6 +27,7 @@ export interface Api {
   balance(signal: AbortSignal): Promise<Balance>;
   summary(period: Period, signal: AbortSignal): Promise<{ items: SummaryItem[] }>;
   add(input: TransactionInput): Promise<Transaction>;
+  updateCategory(id: string, category: string): Promise<void>;
   remove(id: string): Promise<void>;
 }
 
@@ -42,6 +43,7 @@ const authErrors: Record<string, string> = {
   invalid_csv_header: 'Проверьте заголовок CSV по образцу.',
   invalid_csv_size: 'Файл должен содержать от 1 до 1000 операций и занимать не более 2 МБ.',
   invalid_csv_row: 'Проверьте дату, тип, категорию, счёт и сумму в указанной строке.',
+  'invalid category': 'Выберите категорию для типа этой операции.',
   invalid_wallet: 'Выберите доступный счёт.',
   invalid_wallet_name: 'Укажите название длиной до 80 символов.',
   wallet_name_taken: 'Счёт с таким названием уже есть.',
@@ -158,6 +160,9 @@ export function createHttpApi(profileId: number, onUnauthorized: () => void): Ap
     balance: (signal) => privateRequest('/ui/balance', { signal }),
     summary: (period, signal) => privateRequest(`/ui/summary?${periodParams(period)}`, { signal }),
     add: (input) => privateRequest('/ui/transactions', json(input)),
+    updateCategory: (id, category) => privateRequest(`/ui/transactions/${encodeURIComponent(id)}/category`, {
+      ...json({ category }), method: 'PATCH',
+    }),
     remove: (id) => privateRequest(`/ui/transactions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   };
 }

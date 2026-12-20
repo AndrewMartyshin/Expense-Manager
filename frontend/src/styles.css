@@ -301,3 +301,22 @@ dialog p, .transaction-form { margin-top: 1rem; }
 @media (max-width: 47.5rem) {
   .csv-actions { justify-content: flex-start; }
 }
+
+.type-field { display: grid; gap: .375rem; font-size: .875rem; font-weight: 550; }
+.type-buttons { display: flex; gap: .5rem; }
+.type-button {
+  flex: 1;
+  min-height: 2.5rem;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: .4rem;
+  border: 1px solid var(--line);
+  border-radius: .5625rem;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+.type-button span { font-size: 1.15rem; line-height: 1; }
+.type-button.expense[aria-pressed='true'] { background: #a52f32; border-color: #a52f32; color: #fff; }
+.type-button.income[aria-pressed='true'] { background: #176b40; border-color: #176b40; color: #fff; }
