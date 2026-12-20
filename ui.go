@@ -27,6 +27,8 @@ func seedUI(db *gorm.DB) error {
 			return err
 		}
 		categories := []Category{
+			{Code: "uncategorized_income", Name: "Без категории", Type: "income"},
+			{Code: "uncategorized_expense", Name: "Без категории", Type: "expense"},
 			{Code: "salary", Name: "Зарплата", Type: "income"},
 			{Code: "freelance", Name: "Подработка", Type: "income"},
 			{Code: "gifts", Name: "Подарки", Type: "income"},

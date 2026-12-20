@@ -4,7 +4,7 @@ import { ApiError, isDemo } from './api';
 import type { Api } from './api';
 import { Brand, CashChart, Icon, Recent, SpendingChart } from './Dashboard';
 import { FiltersForm } from './FiltersForm';
-import { defaultFilters, filterParams, formatDate, formatMoney, readFilters, typeLabel } from './model';
+import { defaultFilters, filterParams, formatDate, formatMoney, presetPeriod, readFilters, typeLabel } from './model';
 import type { Filters, SummaryItem, Transaction, TransactionType } from './model';
 import { AddTransaction, DeleteTransaction } from './TransactionDialogs';
 import { TransferTable, WalletDialog, WalletTable } from './Wallets';
@@ -97,7 +97,11 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
   const walletsEnabled = Boolean(api.wallets);
   const [page, setPage] = useState(() => readPage(window.location.search, walletsEnabled));
   const [theme, setTheme] = useState<Theme>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
-  const [filters, setFilters] = useState(() => readFilters(window.location.search));
+  const [filters, setFilters] = useState(() => {
+    const current = readFilters(window.location.search);
+    return readPage(window.location.search, walletsEnabled) === 'analytics' && !current.date_from && !current.date_to
+      ? { ...current, ...presetPeriod('month') } : current;
+  });
   const [filterFormKey, setFilterFormKey] = useState(0);
   const [revision, setRevision] = useState(0);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
@@ -122,7 +126,9 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
     function restoreLocation() {
       setNotice('');
       setPage(readPage(window.location.search, walletsEnabled));
-      setFilters(readFilters(window.location.search));
+      const restored = readFilters(window.location.search);
+      setFilters(readPage(window.location.search, walletsEnabled) === 'analytics' && !restored.date_from && !restored.date_to
+        ? { ...restored, ...presetPeriod('month') } : restored);
       setFilterFormKey((current) => current + 1);
     }
     window.addEventListener('popstate', restoreLocation);
@@ -165,6 +171,29 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
     return categories.data?.find((category) => category.code === code)?.name ?? code;
   }
 
+  function exportCsv() {
+    if (!transactions.data) return;
+    const cell = (value: string) => {
+      const safe = /^[\s]*[=+@\-\t\r]/.test(value) ? "'" + value : value;
+      return '"' + safe.replaceAll('"', '""') + '"';
+    };
+    const rows = [
+      ['Дата', 'Тип', 'Категория', 'Счёт', 'Сумма, ₽'],
+      ...transactions.data.items.map((item) => [
+        item.date, typeLabel[item.type], categoryName(item.category),
+        wallets.data?.find((wallet) => wallet.id === item.wallet_id)?.name ?? '',
+        (item.amount_minor / 100).toFixed(2),
+      ]),
+    ];
+    const blob = new Blob(['\ufeff' + rows.map((row) => row.map(cell).join(';')).join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'transactions.csv';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function openDialog(next: OpenDialog) {
     setNotice('');
     setDialog(next);
@@ -184,7 +213,12 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
         <nav aria-label="Разделы приложения">
           {pageKeys.filter((key) => key !== 'wallets' || walletsEnabled).map((key) => (
             <button key={key} type="button" aria-current={page === key ? 'page' : undefined}
-                    onClick={() => updateLocation(key, filters)}>
+                    onClick={() => {
+                      const next = key === 'analytics' && !filters.date_from && !filters.date_to
+                        ? { ...filters, ...presetPeriod('month') } : filters;
+                      updateLocation(key, next);
+                      setFilterFormKey((current) => current + 1);
+                    }}>
               <Icon name={pages[key].icon} />{pages[key].label}
             </button>
           ))}
@@ -303,7 +337,10 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
           <section className="panel" aria-labelledby="register-title">
             <div className="section-heading">
               <h2 id="register-title">Реестр транзакций</h2>
-              {transactions.data && <span className="muted">Записей: {transactions.data.count}</span>}
+              <div className="actions">
+                {transactions.data && <span className="muted">Записей: {transactions.data.count}</span>}
+                <button type="button" className="button" disabled={!transactions.data || Boolean(transactions.error)} onClick={exportCsv}>Выгрузить CSV</button>
+              </div>
             </div>
             <FiltersForm key={filterFormKey} filters={filters} categories={categories.data ?? []} wallets={wallets.data} onChange={applyFilters} />
             <Result state={transactions} retry={refresh}>

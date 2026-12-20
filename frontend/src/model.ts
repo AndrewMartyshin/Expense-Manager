@@ -138,3 +138,21 @@ export function readFilters(search: string): Filters {
     sort: params.get('sort') === 'asc' ? 'asc' : 'desc',
   };
 }
+
+// Dates are calculated in UTC from today's Moscow calendar date.
+export function presetPeriod(preset: 'week' | 'month' | 'previous', anchor = today()): Period {
+  const end = new Date(anchor + 'T00:00:00Z');
+  const start = new Date(end);
+  if (preset === 'previous') {
+    start.setUTCDate(1);
+    end.setUTCDate(0);
+    start.setUTCMonth(start.getUTCMonth() - 1);
+  } else if (preset === 'week') {
+    start.setUTCDate(start.getUTCDate() - 6);
+  } else {
+    start.setUTCMonth(start.getUTCMonth() - 1, 1);
+    const last = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
+    start.setUTCDate(Math.min(Number(anchor.slice(8, 10)), last));
+  }
+  return { date_from: start.toISOString().slice(0, 10), date_to: end.toISOString().slice(0, 10) };
+}

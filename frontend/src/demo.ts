@@ -6,6 +6,8 @@ import type { Category, Period, SummaryItem, Transaction } from './model';
 const storageKey = 'expense-manager-demo-transactions-v1';
 
 const categories: Category[] = [
+  { code: 'uncategorized_income', name: 'Без категории', type: 'income' },
+  { code: 'uncategorized_expense', name: 'Без категории', type: 'expense' },
   { code: 'salary', name: 'Зарплата', type: 'income' },
   { code: 'freelance', name: 'Подработка', type: 'income' },
   { code: 'gifts', name: 'Подарки', type: 'income' },

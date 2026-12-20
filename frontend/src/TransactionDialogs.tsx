@@ -57,7 +57,7 @@ export function AddTransaction({ api, categories, wallets, selectedWallet, onClo
       ?? wallets?.find((wallet) => wallet.is_default)?.id,
   );
   const [type, setType] = useState<TransactionType>('expense');
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useState('uncategorized_expense');
   const [date, setDate] = useState(today);
   const [amount, setAmount] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
@@ -127,7 +127,7 @@ export function AddTransaction({ api, categories, wallets, selectedWallet, onClo
             Тип
             <select value={type} {...fieldAttributes('type')} onChange={(event) => {
               setType(event.target.value as TransactionType);
-              setCategory('');
+              setCategory(event.target.value === 'income' ? 'uncategorized_income' : 'uncategorized_expense');
               clear('type', 'category');
             }}>
               <option value="expense">Расход</option>
