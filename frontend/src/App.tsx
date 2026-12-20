@@ -6,7 +6,7 @@ import { Brand, CashChart, Icon, Recent, SpendingChart } from './Dashboard';
 import { FiltersForm } from './FiltersForm';
 import { defaultFilters, filterParams, formatDate, formatMoney, presetPeriod, readFilters, typeLabel } from './model';
 import type { Filters, SummaryItem, Transaction, TransactionType } from './model';
-import { AddTransaction, DeleteTransaction, EditCategory } from './TransactionDialogs';
+import { AddTransaction, DeleteTransaction, Dialog, EditCategory } from './TransactionDialogs';
 import { ImportDialog } from './ImportDialog';
 import { TransferTable, WalletDialog, WalletTable } from './Wallets';
 
@@ -94,7 +94,7 @@ function readPage(search: string, walletsEnabled: boolean): Page {
   return filterParams(readFilters(search)).size ? 'transactions' : 'overview';
 }
 
-export function App({ api, account }: { api: Api; account?: ReactNode }) {
+export function App({ api, account, mobileAccount }: { api: Api; account?: ReactNode; mobileAccount?: ReactNode }) {
   const walletsEnabled = Boolean(api.wallets);
   const [page, setPage] = useState(() => readPage(window.location.search, walletsEnabled));
   const [theme, setTheme] = useState<Theme>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
@@ -107,6 +107,7 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
   const [revision, setRevision] = useState(0);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [notice, setNotice] = useState('');
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -116,6 +117,15 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
       // Theme still applies when storage is unavailable.
     }
   }, [theme]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 47.5625rem)');
+    function closeOnDesktop() {
+      if (desktop.matches) setSettingsOpen(false);
+    }
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, []);
 
   useEffect(() => {
     if (!notice) return;
@@ -209,7 +219,13 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <Brand />
+        <div className="sidebar-header">
+          <Brand />
+          <button type="button" className="mobile-settings-button" aria-label="Настройки"
+                  onClick={() => setSettingsOpen(true)}>
+            <Icon name="settings" />
+          </button>
+        </div>
         {isDemo && <span className="demo-label">Деморежим</span>}
         <nav aria-label="Разделы приложения">
           {pageKeys.filter((key) => key !== 'wallets' || walletsEnabled).map((key) => (
@@ -426,6 +442,27 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
           </>
         )}
       </main>
+      {settingsOpen && (
+        <Dialog title="Настройки" busy={false} onClose={() => setSettingsOpen(false)}>
+          <div className="mobile-settings">
+            {mobileAccount}
+            <div className="mobile-theme">
+              <span className="mobile-settings-label">Тема оформления</span>
+              <div className="theme-switch" role="group" aria-label="Тема оформления">
+                <button type="button" aria-label="Светлая тема" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>
+                  <Icon name="sun" />Светлая
+                </button>
+                <button type="button" aria-label="Тёмная тема" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>
+                  <Icon name="moon" />Тёмная
+                </button>
+              </div>
+            </div>
+          </div>
+          <div className="actions dialog-actions">
+            <button type="button" className="button" onClick={() => setSettingsOpen(false)}>Закрыть</button>
+          </div>
+        </Dialog>
+      )}
       {dialog?.kind === 'add' && categories.data && (
         <AddTransaction api={api} categories={categories.data} wallets={wallets.data} selectedWallet={page === 'transactions' ? filters.wallet_id : undefined} onClose={() => setDialog(null)} onSuccess={finishMutation} />
       )}
