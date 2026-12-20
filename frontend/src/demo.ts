@@ -100,6 +100,14 @@ export const demoApi: Api = {
     save([...transactions, item]);
     return item;
   },
+  async updateCategory(id, category) {
+    const item = transactions.find((transaction) => transaction.id === id);
+    if (!item) throw new ApiError('Эта транзакция уже удалена.');
+    if (!categories.some((candidate) => candidate.code === category && candidate.type === item.type)) {
+      throw new ApiError('Выберите категорию для типа этой операции.');
+    }
+    save(transactions.map((transaction) => transaction.id === id ? { ...transaction, category } : transaction));
+  },
   async remove(id) {
     const items = transactions.filter((item) => item.id !== id);
     if (items.length === transactions.length) throw new ApiError('Эта транзакция уже удалена.');

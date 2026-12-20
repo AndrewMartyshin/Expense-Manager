@@ -6,7 +6,7 @@ import { Brand, CashChart, Icon, Recent, SpendingChart } from './Dashboard';
 import { FiltersForm } from './FiltersForm';
 import { defaultFilters, filterParams, formatDate, formatMoney, presetPeriod, readFilters, typeLabel } from './model';
 import type { Filters, SummaryItem, Transaction, TransactionType } from './model';
-import { AddTransaction, DeleteTransaction } from './TransactionDialogs';
+import { AddTransaction, DeleteTransaction, EditCategory } from './TransactionDialogs';
 import { ImportDialog } from './ImportDialog';
 import { TransferTable, WalletDialog, WalletTable } from './Wallets';
 
@@ -74,7 +74,7 @@ function SummaryTable({ type, items, categoryName }: {
   );
 }
 
-type OpenDialog = { kind: 'add' | 'wallet' | 'transfer' | 'import' } | { kind: 'delete'; transaction: Transaction };
+type OpenDialog = { kind: 'add' | 'wallet' | 'transfer' | 'import' } | { kind: 'delete' | 'edit-category'; transaction: Transaction };
 type Theme = 'light' | 'dark';
 
 const pages = {
@@ -372,6 +372,13 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
                           <td className="row-action">
                             <button
                               type="button"
+                              className="text-button"
+                              disabled={!categories.data}
+                              aria-label={`Изменить категорию транзакции «${categoryName(item.category)}», ${formatDate(item.date)}`}
+                              onClick={() => openDialog({ kind: 'edit-category', transaction: item })}
+                            >Изменить категорию</button>
+                            <button
+                              type="button"
                               className="text-button delete-button"
                               aria-label={`Удалить транзакцию «${categoryName(item.category)}», ${formatDate(item.date)}`}
                               onClick={() => openDialog({ kind: 'delete', transaction: item })}
@@ -428,6 +435,10 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
       )}
       {dialog?.kind === 'import' && api.importCsv && (
         <ImportDialog upload={api.importCsv} onClose={() => setDialog(null)} onSuccess={finishMutation} />
+      )}
+      {dialog?.kind === 'edit-category' && categories.data && (
+        <EditCategory api={api} transaction={dialog.transaction} categories={categories.data}
+                      onClose={() => setDialog(null)} onSuccess={finishMutation} />
       )}
       {dialog?.kind === 'delete' && (
         <DeleteTransaction

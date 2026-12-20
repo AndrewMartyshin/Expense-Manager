@@ -123,18 +123,24 @@ export function AddTransaction({ api, categories, wallets, selectedWallet, onClo
     <Dialog title="Новая транзакция" busy={busy} onClose={onClose}>
       <form onSubmit={save} noValidate>
         <fieldset className="transaction-form" disabled={busy}>
-          <label>
-            Тип
-            <select value={type} {...fieldAttributes('type')} onChange={(event) => {
-              setType(event.target.value as TransactionType);
-              setCategory(event.target.value === 'income' ? 'uncategorized_income' : 'uncategorized_expense');
-              clear('type', 'category');
-            }}>
-              <option value="expense">Расход</option>
-              <option value="income">Доход</option>
-            </select>
+          <div className="type-field">
+            <span>Тип</span>
+            <div className="type-buttons" role="group" aria-label="Тип транзакции">
+              {(['expense', 'income'] as const).map((value) => (
+                <button key={value} type="button" className={`type-button ${value}`}
+                        aria-pressed={type === value} onClick={() => {
+                          if (type === value) return;
+                          setType(value);
+                          setCategory(value === 'income' ? 'uncategorized_income' : 'uncategorized_expense');
+                          clear('type', 'category');
+                        }}>
+                  <span aria-hidden="true">{value === 'expense' ? '↓' : '↑'}</span>
+                  {value === 'expense' ? 'Расход' : 'Доход'}
+                </button>
+              ))}
+            </div>
             {fieldError('type')}
-          </label>
+          </div>
           <label>
             Категория
             <select value={category} required {...fieldAttributes('category')} onChange={(event) => {
@@ -213,6 +219,53 @@ export function DeleteTransaction({ api, transaction, categoryName, onClose, onS
         <button className="button" type="button" onClick={onClose} disabled={busy}>Отмена</button>
         <button className="button danger" type="button" onClick={remove} disabled={busy}>{busy ? 'Удаляем…' : 'Удалить'}</button>
       </div>
+    </Dialog>
+  );
+}
+
+export function EditCategory({ api, transaction, categories, onClose, onSuccess }: MutationProps & {
+  transaction: Transaction;
+  categories: Category[];
+}) {
+  const [category, setCategory] = useState(transaction.category);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api.updateCategory(transaction.id, category);
+      onSuccess('Категория изменена.');
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.message : 'Не удалось изменить категорию.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title="Изменить категорию" busy={busy} onClose={onClose}>
+      <form onSubmit={save}>
+        <fieldset className="transaction-form" disabled={busy}>
+          <label>
+            Категория
+            <select value={category} onChange={(event) => setCategory(event.target.value)} required>
+              {categories.filter((item) => item.type === transaction.type).map((item) => (
+                <option key={item.code} value={item.code}>{item.name}</option>
+              ))}
+            </select>
+          </label>
+        </fieldset>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="actions dialog-actions">
+          <button className="button" type="button" onClick={onClose} disabled={busy}>Отмена</button>
+          <button className="button primary" type="submit" disabled={busy || category === transaction.category}>
+            {busy ? 'Сохраняем…' : 'Сохранить'}
+          </button>
+        </div>
+      </form>
     </Dialog>
   );
 }

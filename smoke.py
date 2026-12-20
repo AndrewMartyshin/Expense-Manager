@@ -112,6 +112,18 @@ assert first.api(f'{ledger}?date_from=2020-01-03')['items'] == []
 assert first.api(summary)['items'] == [{'type': 'expense', 'category': 'groceries', 'amount_minor': 123}]
 assert first.api(balance) == {'income_minor': 0, 'expense_minor': 123, 'balance_minor': -123}
 
+edit_category = f'{ledger}/{item_id}/category'
+second.request(edit_category, 'PATCH', {'category': 'transport'}, status=404)
+first.request(edit_category, 'PATCH', {'category': 'salary'}, status=400)
+first.request(edit_category, 'PATCH', {'category': 'missing'}, status=400)
+first.request(edit_category, 'PATCH', {'category': 'transport'}, status=204)
+changed = {**item, 'category': 'transport'}
+assert first.api(ledger)['items'] == [changed]
+assert first.api(summary)['items'] == [{'type': 'expense', 'category': 'transport', 'amount_minor': 123}]
+assert first.api(balance) == {'income_minor': 0, 'expense_minor': 123, 'balance_minor': -123}
+first.request(edit_category, 'PATCH', {'category': 'groceries'}, status=204)
+assert first.api(ledger)['items'] == [item]
+
 assert second.api(ledger)['items'] == [] and second.api(transactions) == []
 assert second.api(balance) == zero and second.api(summary)['items'] == []
 for route in (ledger, transactions):
@@ -151,6 +163,9 @@ assert guest.api(balance, headers=read_headers)['balance_minor'] == -123
 guest.request(tokens, headers=write_headers, status=401)
 guest.request(tokens, 'POST', {'name': 'Nested token'}, headers=write_headers, status=401)
 guest.request(ledger, 'POST', payload, headers=read_headers, status=403)
+guest.request(edit_category, 'PATCH', {'category': 'transport'}, headers=read_headers, status=403)
+guest.request(edit_category, 'PATCH', {'category': 'transport'}, headers=write_headers, status=204)
+guest.request(edit_category, 'PATCH', {'category': 'groceries'}, headers=write_headers, status=204)
 first.request(f'{ledger}/{item_id}', 'DELETE', headers=read_headers, status=403)
 first.request(ledger, headers={'Authorization': 'Bearer invalid'}, status=401)
 guest.request(f'{transactions}/{raw["id"]}', headers=write_headers, status=404)
