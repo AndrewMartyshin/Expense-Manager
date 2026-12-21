@@ -98,7 +98,7 @@ function SummaryTable({ type, items, categoryName }: {
   );
 }
 
-type OpenDialog = { kind: 'add' | 'wallet' | 'transfer' | 'import' } | { kind: 'delete' | 'edit-category'; transaction: Transaction };
+type OpenDialog = { kind: 'add' | 'wallet' | 'transfer' | 'import' } | { kind: 'delete' | 'edit-category'; transaction: Transaction } | { kind: 'top-up'; walletId: number };
 type Theme = 'light' | 'dark';
 
 const pages = {
@@ -381,7 +381,7 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
             <section className="panel" aria-labelledby="wallet-balances-title">
               <h2 id="wallet-balances-title">Остатки по счетам</h2>
               <Result state={wallets} retry={refresh}>
-                {(items) => <WalletTable wallets={items} showTransactions={(id) => {
+                {(items) => <WalletTable wallets={items} topUp={(id) => openDialog({ kind: 'top-up', walletId: id })} showTransactions={(id) => {
                   updateLocation('transactions', { ...defaultFilters, wallet_id: String(id) });
                   setFilterFormKey((current) => current + 1);
                 }} />}
@@ -516,6 +516,7 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
         <Dialog title="Настройки" busy={settingsBusy} onClose={() => setSettingsOpen(false)}>
           <div className="mobile-settings">
             {account}
+            <a className="text-button" href="https://forms.yandex.ru/u/6b2880232c4f898df9d8b083" target="_blank" rel="noopener noreferrer">Обратная связь</a>
             {api.settings && (
               <div className="overdraft-setting">
                 <div>
@@ -552,6 +553,11 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
             <button type="button" className="button" disabled={settingsBusy} onClick={() => setSettingsOpen(false)}>Закрыть</button>
           </div>
         </Dialog>
+      )}
+      {dialog?.kind === 'top-up' && categories.data && wallets.data && (
+        <AddTransaction api={api} categories={categories.data} wallets={wallets.data}
+                        selectedWallet={String(dialog.walletId)} topUp
+                        onClose={() => setDialog(null)} onSuccess={finishMutation} />
       )}
       {dialog?.kind === 'add' && categories.data && (
         <AddTransaction api={api} categories={categories.data} wallets={wallets.data} selectedWallet={page === 'transactions' ? filters.wallet_id : undefined} onClose={() => setDialog(null)} onSuccess={finishMutation} />

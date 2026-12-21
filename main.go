@@ -47,6 +47,7 @@ func setupRouter(auth authHandlers) *gin.Engine {
 
 	session := api.Group("/auth", auth.requireSession)
 	session.GET("/me", auth.me)
+	registerOnboarding(session, auth.db)
 	session.GET("/tokens", auth.listAPITokens)
 	session.POST("/tokens", auth.createAPIToken)
 	session.DELETE("/tokens/:id", auth.revokeAPIToken)

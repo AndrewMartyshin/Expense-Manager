@@ -398,3 +398,17 @@ dialog p, .transaction-form { margin-top: 1rem; }
   .transaction-trend li { row-gap: .4rem; }
   .transaction-trend-track { grid-column: 1 / -1; grid-row: 2; }
 }
+
+.onboarding-content { width: min(100% - 2rem, 48rem); margin-block: clamp(1.5rem, 7vh, 4rem); }
+.onboarding-content .panel { padding: clamp(1rem, 4vw, 2rem); }
+.onboarding-intro { margin-top: .75rem; line-height: 1.5; }
+.onboarding-list { display: grid; gap: .75rem; border: 0; padding: 0; margin: 1.5rem 0 0; min-width: 0; }
+.onboarding-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, .6fr) auto; gap: .75rem; align-items: end; }
+.onboarding-row .delete-button { min-height: 2.5rem; }
+.onboarding-add { display: inline-flex; align-items: center; gap: .375rem; justify-self: start; }
+.onboarding-actions { margin-top: 1.25rem; }
+.onboarding-content .error { margin-top: .75rem; }
+@media (max-width: 34rem) {
+  .onboarding-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .onboarding-row .delete-button { grid-column: 1 / -1; justify-self: start; min-height: auto; }
+}

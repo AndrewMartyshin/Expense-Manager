@@ -50,6 +50,8 @@ const authErrors: Record<string, string> = {
   'invalid category': 'Выберите категорию для типа этой операции.',
   insufficient_funds: 'Недостаточно средств на счёте. Овердрафт отключён.',
   negative_balance: 'Сначала пополните счета с отрицательным балансом.',
+  transaction_key_conflict: 'Этот запрос уже использован для другой операции.',
+  invalid_opening_wallets: 'Проверьте названия и остатки счетов.',
   invalid_wallet: 'Выберите доступный счёт.',
   invalid_wallet_name: 'Укажите название длиной до 80 символов.',
   wallet_name_taken: 'Счёт с таким названием уже есть.',
@@ -110,6 +112,9 @@ export const authApi = {
   login: (input: { email: string; password: string }) => request<User>('/auth/login', json(input)),
   register: (input: { name: string; email: string; password: string }) => request<User>('/auth/register', json(input)),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
+  onboarding: (signal: AbortSignal) => request<{ pending: boolean }>('/auth/onboarding', { signal }),
+  completeOnboarding: (wallets: { name: string; balance_minor: number }[]) =>
+    request<{ pending: boolean }>('/auth/onboarding', json({ wallets })),
 };
 
 export type TokenScope = 'read' | 'read_write';

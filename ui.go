@@ -27,6 +27,8 @@ func seedUI(db *gorm.DB) error {
 			return err
 		}
 		categories := []Category{
+			{Code: "opening_income", Name: "Начальный остаток", Type: "income"},
+			{Code: "opening_expense", Name: "Начальный остаток", Type: "expense"},
 			{Code: "uncategorized_income", Name: "Без категории", Type: "income"},
 			{Code: "uncategorized_expense", Name: "Без категории", Type: "expense"},
 			{Code: "salary", Name: "Зарплата", Type: "income"},
@@ -126,11 +128,12 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 	group.POST("/transactions/import", importCSV(db))
 	group.POST("/transactions", func(ctx *gin.Context) {
 		var input struct {
-			WalletID    *uint  `json:"wallet_id" binding:"omitempty,min=1,max=9223372036854775807"`
-			Category    string `json:"category" binding:"required"`
-			Type        string `json:"type" binding:"oneof=income expense"`
-			Date        string `json:"date" binding:"required"`
-			AmountMinor int64  `json:"amount_minor" binding:"min=1,max=1000000000"`
+			WalletID       *uint  `json:"wallet_id" binding:"omitempty,min=1,max=9223372036854775807"`
+			IdempotencyKey string `json:"idempotency_key" binding:"max=120"`
+			Category       string `json:"category" binding:"required"`
+			Type           string `json:"type" binding:"oneof=income expense"`
+			Date           string `json:"date" binding:"required"`
+			AmountMinor    int64  `json:"amount_minor" binding:"min=1,max=1000000000"`
 		}
 		if err := ctx.ShouldBindJSON(&input); err != nil {
 			fail(ctx, 400, "invalid transaction")
@@ -157,6 +160,9 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 			return
 		}
 		item := Transaction{WalletID: walletID, ProfileID: profileID(ctx), CategoryID: category.ID, Currency: "RUB", Type: input.Type, AmountMinor: input.AmountMinor, OccurredOn: date}
+		if input.IdempotencyKey != "" {
+			item.IdempotencyKey = &input.IdempotencyKey
+		}
 		returning := clause.Returning{Columns: []clause.Column{
 			{Name: "id"},
 			{Name: "created_at"},
@@ -168,11 +174,28 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 			fail(ctx, http.StatusConflict, "insufficient_funds")
 			return
 		}
+		status := http.StatusCreated
+		if errors.Is(err, gorm.ErrDuplicatedKey) && input.IdempotencyKey != "" {
+			existing, found := findByIdempotencyKey(conn, profileID(ctx), input.IdempotencyKey)
+			if !found {
+				fail(ctx, http.StatusInternalServerError, "db error")
+				return
+			}
+			if existing.Type != input.Type || existing.Currency != "RUB" || existing.CategoryID != category.ID ||
+				existing.WalletID == nil || *existing.WalletID != *walletID || existing.AmountMinor != input.AmountMinor ||
+				existing.OccurredOn.Format(time.DateOnly) != input.Date {
+				fail(ctx, http.StatusConflict, "transaction_key_conflict")
+				return
+			}
+			item = existing
+			status = http.StatusOK
+			err = nil
+		}
 		if err != nil {
 			fail(ctx, 500, "db error")
 			return
 		}
-		ctx.JSON(http.StatusCreated, uiItem{WalletID: *walletID, ID: strconv.FormatUint(uint64(item.ID), 10), Category: category.Code, Type: item.Type, AmountMinor: item.AmountMinor, Date: input.Date, CreatedAt: item.CreatedAt})
+		ctx.JSON(status, uiItem{WalletID: *walletID, ID: strconv.FormatUint(uint64(item.ID), 10), Category: category.Code, Type: item.Type, AmountMinor: item.AmountMinor, Date: input.Date, CreatedAt: item.CreatedAt})
 	})
 	group.PATCH("/transactions/:id/category", func(ctx *gin.Context) {
 		id, ok := parseID(ctx, "id")
