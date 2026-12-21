@@ -5,6 +5,7 @@ import type { User } from './api';
 import { App } from './App';
 import { TokenManagementButton } from './APITokensDialog';
 import { Brand } from './Dashboard';
+import { Onboarding } from './Onboarding';
 
 function message(error: unknown) {
   return error instanceof ApiError ? error.message : 'Попробуйте ещё раз.';
@@ -89,6 +90,8 @@ type Session = { state: 'loading' | 'guest' } | { state: 'error'; error: string 
 export function AuthGate() {
   const [session, setSession] = useState<Session>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [onboarding, setOnboarding] = useState<'loading' | 'pending' | 'done' | 'error'>('loading');
+  const [onboardingAttempt, setOnboardingAttempt] = useState(0);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const api = useMemo(() => {
@@ -113,6 +116,20 @@ export function AuthGate() {
     return () => controller.abort();
   }, [attempt]);
 
+  useEffect(() => {
+    if (session.state !== 'signed-in') return;
+    const controller = new AbortController();
+    setOnboarding('loading');
+    authApi.onboarding(controller.signal).then(({ pending }) => {
+      if (!controller.signal.aborted) setOnboarding(pending ? 'pending' : 'done');
+    }).catch((error) => {
+      if (controller.signal.aborted) return;
+      if (error instanceof ApiError && error.status === 401) setSession({ state: 'guest' });
+      else setOnboarding('error');
+    });
+    return () => controller.abort();
+  }, [session, onboardingAttempt]);
+
   async function logout() {
     setLoggingOut(true);
     setLogoutError('');
@@ -127,6 +144,21 @@ export function AuthGate() {
   }
 
   if (session.state === 'signed-in' && api) {
+    if (onboarding === 'pending') return <Onboarding onComplete={() => setOnboarding('done')} />;
+    if (onboarding !== 'done') return (
+      <main className="container auth-content">
+        <section className="panel">
+          {onboarding === 'loading' ? <p role="status">Загрузка…</p> : (
+            <div className="load-error">
+              <p className="error" role="alert">Не удалось загрузить настройки счетов.</p>
+              <button type="button" className="text-button" onClick={() => setOnboardingAttempt((value) => value + 1)}>Повторить</button>
+              <button type="button" className="text-button" onClick={logout} disabled={loggingOut}>Выйти</button>
+              {logoutError && <p className="error" role="alert">{logoutError}</p>}
+            </div>
+          )}
+        </section>
+      </main>
+    );
     return (
       <App api={api} account={
         <div className="account-controls">

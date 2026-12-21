@@ -7,6 +7,7 @@ export interface Category {
 }
 
 export interface TransactionInput {
+  idempotency_key?: string;
   wallet_id?: number;
   type: TransactionType;
   category: string;

@@ -26,6 +26,7 @@ const (
 )
 
 type Account struct {
+	SetupPending bool    `gorm:"not null;default:false" json:"-"`
 	ProfileID    uint    `gorm:"primaryKey;autoIncrement:false" json:"-"`
 	Profile      Profile `gorm:"constraint:OnDelete:CASCADE" json:"-"`
 	Email        string  `gorm:"size:254;not null;uniqueIndex" json:"-"`
@@ -93,7 +94,7 @@ func (a authHandlers) register(c *gin.Context) {
 		if err := db.Create(&Wallet{ProfileID: profile.ID, Name: defaultWalletName}).Error; err != nil {
 			return err
 		}
-		if err := db.Create(&Account{ProfileID: profile.ID, Email: input.Email, PasswordHash: hash}).Error; err != nil {
+		if err := db.Create(&Account{ProfileID: profile.ID, Email: input.Email, PasswordHash: hash, SetupPending: true}).Error; err != nil {
 			return err
 		}
 		token, err = startSession(c, db, profile.ID)
