@@ -13,6 +13,7 @@ function message(error: unknown) {
 
 function AuthForm({ onSuccess }: { onSuccess: (user: User) => void }) {
   const [register, setRegister] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const title = register ? 'Регистрация' : 'Вход';
@@ -49,19 +50,27 @@ function AuthForm({ onSuccess }: { onSuccess: (user: User) => void }) {
               Электронная почта
               <input name="email" type="email" autoComplete="username" maxLength={254} required />
             </label>
-            <label>
-              Пароль
-              <input
-                key={title}
-                name="password"
-                type="password"
-                autoComplete={register ? 'new-password' : 'current-password'}
-                minLength={register ? 12 : undefined}
-                maxLength={72}
-                aria-describedby={register ? 'password-hint' : undefined}
-                required
-              />
-            </label>
+            <div className="password-field">
+              <label htmlFor="auth-password">Пароль</label>
+              <div className="password-control">
+                <input
+                  id="auth-password"
+                  key={title}
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={register ? 'new-password' : 'current-password'}
+                  minLength={register ? 12 : undefined}
+                  maxLength={72}
+                  aria-describedby={register ? 'password-hint' : undefined}
+                  required
+                />
+                <button type="button" className="text-button password-toggle"
+                        aria-controls="auth-password" aria-pressed={showPassword}
+                        onClick={() => setShowPassword((visible) => !visible)}>
+                  {showPassword ? 'Скрыть' : 'Показать'}
+                </button>
+              </div>
+            </div>
             {register && <p id="password-hint" className="muted">Не менее 12 символов.</p>}
             {error && <p className="error" role="alert">{error}</p>}
             <button className="button primary" type="submit">
@@ -75,6 +84,7 @@ function AuthForm({ onSuccess }: { onSuccess: (user: User) => void }) {
           disabled={pending}
           onClick={() => {
             setRegister(!register);
+            setShowPassword(false);
             setError('');
           }}
         >
