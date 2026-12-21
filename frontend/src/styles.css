@@ -245,6 +245,11 @@ dialog p, .transaction-form { margin-top: 1rem; }
 .auth-form { margin-top: 1.25rem; }
 .auth-form fieldset { display: grid; gap: .875rem; padding: 0; margin: 0; min-width: 0; border: 0; }
 .auth-switch { margin-top: .75rem; }
+.password-field { display: grid; gap: .375rem; min-width: 0; }
+.password-control { display: flex; align-items: stretch; gap: .5rem; }
+.password-control input { flex: 1; min-width: 0; }
+.password-toggle { flex: none; padding-inline: .5rem; }
+
 
 @media (max-width: 68.75rem) {
   .dashboard-grid { grid-template-columns: 1fr; }
