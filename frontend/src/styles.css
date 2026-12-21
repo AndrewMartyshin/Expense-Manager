@@ -371,12 +371,13 @@ dialog p, .transaction-form { margin-top: 1rem; }
   @keyframes backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
 }
 
-.expense-trend { display: grid; gap: .75rem; padding: 0; margin: 1rem 0 0; list-style: none; }
-.expense-trend li { display: grid; grid-template-columns: 9rem minmax(0, 1fr) auto; align-items: center; gap: .625rem; font-size: .875rem; }
-.expense-trend strong { justify-self: end; font-variant-numeric: tabular-nums; }
-.expense-trend-track { display: block; height: .5rem; background: var(--control); border-radius: 1rem; }
-.expense-trend-track span { display: block; height: 100%; border-radius: inherit; background: var(--chart-expense); }
+.transaction-trend { display: grid; gap: .75rem; padding: 0; margin: 1rem 0 0; list-style: none; }
+.transaction-trend li { display: grid; grid-template-columns: 9rem minmax(0, 1fr) auto; align-items: center; gap: .625rem; font-size: .875rem; }
+.transaction-trend strong { justify-self: end; font-variant-numeric: tabular-nums; }
+.transaction-trend-track { display: block; height: .5rem; background: var(--control); border-radius: 1rem; }
+.transaction-trend-track span { display: block; height: 100%; border-radius: inherit; background: var(--chart-expense); }
+.transaction-trend--income .transaction-trend-track span { background: var(--chart-income); }
 @media (max-width: 34rem) {
-  .expense-trend li { grid-template-columns: minmax(0, 1fr) auto; gap: .25rem .625rem; }
-  .expense-trend-track { grid-column: 1 / -1; grid-row: 2; }
+  .transaction-trend li { grid-template-columns: minmax(0, 1fr) auto; gap: .25rem .625rem; }
+  .transaction-trend-track { grid-column: 1 / -1; grid-row: 2; }
 }
