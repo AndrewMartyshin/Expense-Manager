@@ -28,7 +28,7 @@ export function Icon({ name }: { name: string }) {
 }
 
 export function Brand() {
-  return <span className="brand"><span className="brand-icon"><Icon name="wallet" /></span>ExpenseManager</span>;
+  return <span className="brand"><span className="brand-icon"><Icon name="wallet" /></span><span className="brand-name">ExpenseManager</span></span>;
 }
 
 const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'short', timeZone: 'UTC' });
