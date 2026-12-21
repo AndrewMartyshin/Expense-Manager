@@ -6,9 +6,10 @@ import { formatDate, formatMoney, isCalendarDate, parseAmount, today } from './m
 import type { Transfer, Wallet } from './model';
 import { Dialog } from './TransactionDialogs';
 
-export function WalletTable({ wallets, showTransactions }: {
+export function WalletTable({ wallets, showTransactions, topUp }: {
   wallets: Wallet[];
   showTransactions: (id: number) => void;
+  topUp: (id: number) => void;
 }) {
   return (
     <div className="table-scroll" role="region" aria-label="Таблица счетов" tabIndex={0}>
@@ -20,6 +21,8 @@ export function WalletTable({ wallets, showTransactions }: {
               <td>{wallet.name}</td>
               <td className="amount">{formatMoney(wallet.balance_minor)}</td>
               <td>
+                <button type="button" className="text-button" aria-label={`Пополнить счёт «${wallet.name}»`}
+                        onClick={() => topUp(wallet.id)}>Пополнить</button>
                 <button type="button" className="text-button" aria-label={`Операции по счёту «${wallet.name}»`}
                         onClick={() => showTransactions(wallet.id)}>Показать</button>
               </td>

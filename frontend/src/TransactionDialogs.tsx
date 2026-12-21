@@ -47,17 +47,19 @@ type InputField = keyof TransactionInput;
 type FormErrors = Partial<Record<InputField, string>>;
 const formFields: InputField[] = ['type', 'category', 'date', 'amount_minor'];
 
-export function AddTransaction({ api, categories, wallets, selectedWallet, onClose, onSuccess }: MutationProps & {
+export function AddTransaction({ api, categories, wallets, selectedWallet, topUp = false, onClose, onSuccess }: MutationProps & {
   categories: Category[];
   wallets?: Wallet[];
   selectedWallet?: string;
+  topUp?: boolean;
 }) {
+  const attempts = useRef(new Map<string, string>());
   const [walletId, setWalletId] = useState(
     () => wallets?.find((wallet) => String(wallet.id) === selectedWallet)?.id
       ?? wallets?.find((wallet) => wallet.is_default)?.id,
   );
-  const [type, setType] = useState<TransactionType>('expense');
-  const [category, setCategory] = useState('uncategorized_expense');
+  const [type, setType] = useState<TransactionType>(topUp ? 'income' : 'expense');
+  const [category, setCategory] = useState(topUp ? 'uncategorized_income' : 'uncategorized_expense');
   const [date, setDate] = useState(today);
   const [amount, setAmount] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
@@ -100,8 +102,16 @@ export function AddTransaction({ api, categories, wallets, selectedWallet, onClo
 
     setBusy(true);
     try {
-      await api.add({ type, category, date, amount_minor: amountMinor, wallet_id: walletId });
-      onSuccess('Транзакция добавлена.');
+      const input: TransactionInput = { type, category, date, amount_minor: amountMinor, wallet_id: walletId };
+      if (topUp) {
+        const signature = JSON.stringify(input);
+        const key = attempts.current.get(signature)
+          ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+        attempts.current.set(signature, key);
+        input.idempotency_key = key;
+      }
+      await api.add(input);
+      onSuccess(topUp ? 'Счёт пополнен.' : 'Транзакция добавлена.');
     } catch (error) {
       if (error instanceof ApiError) {
         const issues: FormErrors = {};
@@ -120,10 +130,10 @@ export function AddTransaction({ api, categories, wallets, selectedWallet, onClo
   }
 
   return (
-    <Dialog title="Новая транзакция" busy={busy} onClose={onClose}>
+    <Dialog title={topUp ? "Пополнить счёт" : "Новая транзакция"} busy={busy} onClose={onClose}>
       <form onSubmit={save} noValidate>
         <fieldset className="transaction-form" disabled={busy}>
-          <div className="type-field">
+          {!topUp && <div className="type-field">
             <span>Тип</span>
             <div className="type-buttons" role="group" aria-label="Тип транзакции">
               {(['expense', 'income'] as const).map((value) => (
@@ -140,7 +150,7 @@ export function AddTransaction({ api, categories, wallets, selectedWallet, onClo
               ))}
             </div>
             {fieldError('type')}
-          </div>
+          </div>}
           <label>
             Категория
             <select value={category} required {...fieldAttributes('category')} onChange={(event) => {

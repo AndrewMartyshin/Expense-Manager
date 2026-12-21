@@ -86,6 +86,22 @@ assert 'HttpOnly' in cookie and 'SameSite=Lax' in cookie and 'Path=/api' in cook
 assert headers['Cache-Control'] == 'no-store'
 assert first.api(me) == user
 guest.request(register, 'POST', {**credentials, 'email': credentials['email'].upper()}, status=409)
+
+assert first.api('/api/auth/onboarding') == {'pending': True}
+assert second.request('/api/auth/onboarding', status=401)
+first.request('/api/auth/onboarding', 'POST', {'wallets': [
+    {'name': 'Основной', 'balance_minor': 100},
+    {'name': 'Карта', 'balance_minor': 200},
+    {'name': 'Карта', 'balance_minor': 300},
+]}, status=400)
+assert first.api('/api/auth/onboarding') == {'pending': True}
+assert first.api('/api/ui/balance')['balance_minor'] == 0
+assert first.api('/api/auth/onboarding', 'POST', {'wallets': []}) == {'pending': False}
+assert first.api('/api/auth/onboarding', 'POST', {'wallets': [
+    {'name': 'Основной', 'balance_minor': 100},
+]}) == {'pending': False}
+assert first.api('/api/ui/balance')['balance_minor'] == 0
+
 wrong_password = guest.api(login, 'POST', {**credentials, 'password': 'wrong password'}, status=401)
 unknown_email = guest.api(login, 'POST', {**credentials, 'email': 'unknown@example.test'}, status=401)
 assert wrong_password == unknown_email
@@ -221,6 +237,30 @@ assert first.api(summary)['items'] == [{'type': 'expense', 'category': 'grocerie
 
 first.request(f'{tokens}/{write_token["id"]}', 'DELETE', status=204)
 guest.request(ledger, headers=write_headers, status=401)
+
+# Onboarding creates all opening balances together and a retry cannot duplicate them.
+new_user = Client()
+new_user.api(register, 'POST', {
+    'name': 'Новый', 'email': f'opening-{uuid4().hex}@example.test', 'password': 'test password for opening',
+}, status=201)
+opening = {'wallets': [
+    {'name': 'Основной', 'balance_minor': 12345},
+    {'name': 'Карта', 'balance_minor': -2000},
+]}
+assert new_user.api('/api/auth/onboarding', 'POST', opening) == {'pending': False}
+assert new_user.api('/api/auth/onboarding', 'POST', opening) == {'pending': False}
+assert [(item['name'], item['balance_minor']) for item in new_user.api(wallets)] == [
+    ('Основной', 12345), ('Карта', -2000),
+]
+assert new_user.api(balance)['balance_minor'] == 10345
+
+# Retrying a top-up with the same key must not create a second operation.
+topup = {'date': '2020-01-02', 'type': 'income', 'category': 'uncategorized_income',
+         'amount_minor': 100, 'idempotency_key': 'top-up-smoke'}
+topup_result = new_user.api(ledger, 'POST', topup, status=201)
+assert new_user.api(ledger, 'POST', topup) == topup_result
+new_user.request(ledger, 'POST', {**topup, 'amount_minor': 101}, status=409)
+assert new_user.api(balance)['balance_minor'] == 10445
 
 # Overdraft settings apply to each currency and remain safe under concurrent requests.
 guarded = Client()
