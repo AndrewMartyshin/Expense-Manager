@@ -6,7 +6,7 @@ import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError, isDemo } from './api';
 import type { Api } from './api';
-import { Brand, CashChart, ExpenseTrend, Icon, Recent, SpendingChart } from './Dashboard';
+import { Brand, CashChart, CategoryChart, Icon, Recent, TransactionTrend } from './Dashboard';
 import { FiltersForm } from './FiltersForm';
 import { defaultFilters, filterParams, formatDate, formatMoney, presetPeriod, readFilters, typeLabel } from './model';
 import type { Filters, SummaryItem, Transaction, TransactionType } from './model';
@@ -359,7 +359,7 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
               <section className="panel" aria-labelledby="spending-title">
                 <h2 id="spending-title">Структура расходов</h2>
                 <Result state={summary} retry={refresh}>
-                  {({ items }) => <SpendingChart items={items} categoryName={categoryName} />}
+                  {({ items }) => <CategoryChart type="expense" items={items} categoryName={categoryName} />}
                 </Result>
               </section>
             </div>
@@ -465,18 +465,34 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
               <FiltersForm key={filterFormKey} filters={filters} categories={categories.data ?? []}
                            onChange={applyFilters} periodOnly />
             </section>
-            <section className="panel" aria-labelledby="expense-trend-title">
-              <h2 id="expense-trend-title">Динамика расходов</h2>
-              <Result state={transactions} retry={refresh}>
-                {({ items }) => <ExpenseTrend items={items} dateFrom={date_from} dateTo={date_to} />}
-              </Result>
-            </section>
-            <section className="panel" aria-labelledby="filtered-spending-title">
-              <h2 id="filtered-spending-title">Структура расходов за выбранный период</h2>
-              <Result state={summary} retry={refresh}>
-                {({ items }) => <SpendingChart items={items} categoryName={categoryName} />}
-              </Result>
-            </section>
+            <div className="dashboard-grid">
+              <section className="panel" aria-labelledby="expense-trend-title">
+                <h2 id="expense-trend-title">Динамика расходов</h2>
+                <Result state={transactions} retry={refresh}>
+                  {({ items }) => <TransactionTrend type="expense" items={items} dateFrom={date_from} dateTo={date_to} />}
+                </Result>
+              </section>
+              <section className="panel" aria-labelledby="filtered-spending-title">
+                <h2 id="filtered-spending-title">Расходы по категориям</h2>
+                <Result state={summary} retry={refresh}>
+                  {({ items }) => <CategoryChart type="expense" items={items} categoryName={categoryName} />}
+                </Result>
+              </section>
+            </div>
+            <div className="dashboard-grid">
+              <section className="panel" aria-labelledby="income-trend-title">
+                <h2 id="income-trend-title">Динамика доходов</h2>
+                <Result state={transactions} retry={refresh}>
+                  {({ items }) => <TransactionTrend type="income" items={items} dateFrom={date_from} dateTo={date_to} />}
+                </Result>
+              </section>
+              <section className="panel" aria-labelledby="filtered-income-title">
+                <h2 id="filtered-income-title">Доходы по категориям</h2>
+                <Result state={summary} retry={refresh}>
+                  {({ items }) => <CategoryChart type="income" items={items} categoryName={categoryName} />}
+                </Result>
+              </section>
+            </div>
             <section className="panel" aria-labelledby="summary-title">
               <div className="section-heading">
                 <h2 id="summary-title">Итоги по категориям</h2>
