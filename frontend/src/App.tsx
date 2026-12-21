@@ -6,7 +6,7 @@ import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError, isDemo } from './api';
 import type { Api } from './api';
-import { Brand, CashChart, Icon, Recent, SpendingChart } from './Dashboard';
+import { Brand, CashChart, ExpenseTrend, Icon, Recent, SpendingChart } from './Dashboard';
 import { FiltersForm } from './FiltersForm';
 import { defaultFilters, filterParams, formatDate, formatMoney, presetPeriod, readFilters, typeLabel } from './model';
 import type { Filters, SummaryItem, Transaction, TransactionType } from './model';
@@ -165,7 +165,8 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
     return () => window.removeEventListener('popstate', restoreLocation);
   }, [walletsEnabled]);
 
-  const { date_from, date_to, category, wallet_id, sort } = page === 'overview' ? defaultFilters : filters;
+  const { date_from, date_to } = page === 'overview' ? defaultFilters : filters;
+  const { category, wallet_id, sort } = page === 'transactions' ? filters : defaultFilters;
   const transactionKey = filterParams({ date_from, date_to, category, wallet_id, sort }).toString();
   const summaryKey = JSON.stringify([date_from, date_to]);
   const loadTransactions = useCallback(
@@ -175,7 +176,7 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
   const loadSummary = useCallback((signal: AbortSignal) => api.summary({ date_from, date_to }, signal), [api, date_from, date_to]);
   const categories = useResource(api.categories, revision);
   const balance = useResource(page === 'overview' ? api.balance : undefined, revision);
-  const transactions = useResource(page === 'overview' || page === 'transactions' ? loadTransactions : undefined, revision, transactionKey);
+  const transactions = useResource(page === 'overview' || page === 'transactions' || page === 'analytics' ? loadTransactions : undefined, revision, transactionKey);
   const summary = useResource(page === 'overview' || page === 'analytics' ? loadSummary : undefined, revision, summaryKey);
   const wallets = useResource(api.wallets?.list, revision);
   const transfers = useResource(page === 'wallets' ? api.wallets?.transfers : undefined, revision);
@@ -220,9 +221,10 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
     if (nextPage !== 'overview' || params.size) params.set('view', nextPage);
     const url = new URL(window.location.href);
     const query = params.toString();
-    if (query === url.search.slice(1)) return;
-    url.search = query;
-    window.history.pushState(null, '', url);
+    if (query !== url.search.slice(1)) {
+      url.search = query;
+      window.history.pushState(null, '', url);
+    }
     setPage(nextPage);
     setFilters(nextFilters);
   }
@@ -462,6 +464,12 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
               <h2 id="analysis-period-title">Период анализа</h2>
               <FiltersForm key={filterFormKey} filters={filters} categories={categories.data ?? []}
                            onChange={applyFilters} periodOnly />
+            </section>
+            <section className="panel" aria-labelledby="expense-trend-title">
+              <h2 id="expense-trend-title">Динамика расходов</h2>
+              <Result state={transactions} retry={refresh}>
+                {({ items }) => <ExpenseTrend items={items} dateFrom={date_from} dateTo={date_to} />}
+              </Result>
             </section>
             <section className="panel" aria-labelledby="filtered-spending-title">
               <h2 id="filtered-spending-title">Структура расходов за выбранный период</h2>
