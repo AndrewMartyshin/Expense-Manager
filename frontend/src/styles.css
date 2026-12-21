@@ -408,7 +408,7 @@ dialog p, .transaction-form { margin-top: 1rem; }
 .onboarding-content .panel { padding: clamp(1rem, 4vw, 2rem); }
 .onboarding-intro { margin-top: .75rem; line-height: 1.5; }
 .onboarding-list { display: grid; gap: .75rem; border: 0; padding: 0; margin: 1.5rem 0 0; min-width: 0; }
-.onboarding-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, .6fr) auto; gap: .75rem; align-items: end; }
+.onboarding-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, .6fr) 5rem; gap: .75rem; align-items: end; }
 .onboarding-row .delete-button { min-height: 2.5rem; }
 .onboarding-add { display: inline-flex; align-items: center; gap: .375rem; justify-self: start; }
 .onboarding-actions { margin-top: 1.25rem; }
