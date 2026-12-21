@@ -74,6 +74,57 @@ export function CashChart({ items }: { items: Transaction[] }) {
   );
 }
 
+const millisecondsPerDay = 86_400_000;
+const trendDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+export function ExpenseTrend({ items, dateFrom, dateTo }: {
+  items: Transaction[];
+  dateFrom: string;
+  dateTo: string;
+}) {
+  const expenses = items.filter(({ type }) => type === 'expense');
+  if (!expenses.length) return <p className="muted empty">За этот период расходов нет.</p>;
+
+  const dateIndex = (date: string) => Date.parse(date) / millisecondsPerDay;
+  let earliest = expenses[0].date;
+  let latest = earliest;
+  for (const { date } of expenses) {
+    if (date < earliest) earliest = date;
+    if (date > latest) latest = date;
+  }
+  const first = dateIndex(dateFrom || earliest);
+  const last = dateIndex(dateTo || latest);
+  const days = last - first + 1;
+  const step = days <= 7 ? 1 : Math.max(7, Math.ceil(days / 49) * 7);
+  const totals = Array<number>(Math.ceil(days / step)).fill(0);
+  for (const expense of expenses) {
+    const index = Math.floor((dateIndex(expense.date) - first) / step);
+    totals[index] += expense.amount_minor;
+  }
+
+  const crossesYears = new Date(first * millisecondsPerDay).getUTCFullYear() !== new Date(last * millisecondsPerDay).getUTCFullYear();
+  const formatDay = (day: number) => crossesYears ? formatDate(new Date(day * millisecondsPerDay).toISOString().slice(0, 10))
+    : trendDate.format(day * millisecondsPerDay);
+  const max = Math.max(...totals);
+  return (
+    <ul className="expense-trend">
+      {totals.map((amount, index) => {
+        const start = first + index * step;
+        const end = Math.min(start + step - 1, last);
+        return (
+          <li key={start}>
+            <span>{start === end ? formatDay(start) : `${formatDay(start)} – ${formatDay(end)}`}</span>
+            <span className="expense-trend-track" aria-hidden="true">
+              <span style={{ width: `${amount / max * 100}%` }} />
+            </span>
+            <strong>{formatMoney(amount)}</strong>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 type CategoryName = (code: string) => string;
 
 export function SpendingChart({ items, categoryName }: { items: SummaryItem[]; categoryName: CategoryName }) {

@@ -2,11 +2,11 @@ import overviewIcon from './icons/house.svg?url';
 import transactionsIcon from './icons/list.svg?url';
 import walletsIcon from './icons/wallet.svg?url';
 import analyticsIcon from './icons/chart-no-axes-combined.svg?url';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError, isDemo } from './api';
 import type { Api } from './api';
-import { Brand, CashChart, Icon, Recent, SpendingChart } from './Dashboard';
+import { Brand, CashChart, ExpenseTrend, Icon, Recent, SpendingChart } from './Dashboard';
 import { FiltersForm } from './FiltersForm';
 import { defaultFilters, filterParams, formatDate, formatMoney, presetPeriod, readFilters, typeLabel } from './model';
 import type { Filters, SummaryItem, Transaction, TransactionType } from './model';
@@ -15,25 +15,45 @@ import { ImportDialog } from './ImportDialog';
 import { TransferTable, WalletDialog, WalletTable } from './Wallets';
 
 type Resource<T> = { data?: T; error?: string };
+type CachedResource<T> = Resource<T> & { revision: number; loadedAt: number };
 
-function useResource<T>(load: ((signal: AbortSignal) => Promise<T>) | undefined, revision: number): Resource<T> {
-  const [state, setState] = useState<Resource<T> & { load: typeof load }>({ load });
+const cacheLifetimeMs = 30_000;
+const cacheEntries = 8;
+
+function useResource<T>(
+  load: ((signal: AbortSignal) => Promise<T>) | undefined,
+  revision: number,
+  key = '',
+  maxAge = cacheLifetimeMs,
+): Resource<T> {
+  const [cache, setCache] = useState(() => new Map<string, CachedResource<T>>());
+  const getCached = useEffectEvent((key: string) => cache.get(key));
 
   useEffect(() => {
     if (!load) return;
+    const cached = getCached(key);
+    if (cached?.revision === revision && cached.data !== undefined && !cached.error &&
+        Date.now() - cached.loadedAt < maxAge) return;
+
     const controller = new AbortController();
-    setState((current) => current.load === load && current.data !== undefined ? current : { load });
-    load(controller.signal).then((data) => {
-      if (!controller.signal.aborted) setState({ load, data });
-    }).catch((error) => {
-      if (!controller.signal.aborted) {
-        setState({ load, error: error instanceof ApiError ? error.message : 'Не удалось загрузить данные.' });
-      }
+    function store(result: Resource<T>) {
+      if (controller.signal.aborted) return;
+      setCache((current) => {
+        const next = new Map(current);
+        next.delete(key);
+        next.set(key, { ...result, revision, loadedAt: Date.now() });
+        if (next.size > cacheEntries) next.delete(next.keys().next().value!);
+        return next;
+      });
+    }
+    load(controller.signal).then((data) => store({ data })).catch((error) => {
+      store({ error: error instanceof ApiError ? error.message : 'Не удалось загрузить данные.' });
     });
     return () => controller.abort();
-  }, [load, revision]);
+  }, [load, revision, key, maxAge]);
 
-  return load && state.load === load ? state : {};
+  const entry = cache.get(key);
+  return load && entry?.revision === revision ? entry : {};
 }
 
 function Result<T>({ state, retry, children }: {
@@ -145,17 +165,22 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
     return () => window.removeEventListener('popstate', restoreLocation);
   }, [walletsEnabled]);
 
-  const transactionFilters = page === 'overview' ? defaultFilters : filters;
   const { date_from, date_to } = page === 'overview' ? defaultFilters : filters;
-  const loadTransactions = useCallback((signal: AbortSignal) => api.transactions(transactionFilters, signal), [api, transactionFilters]);
+  const { category, wallet_id, sort } = page === 'transactions' ? filters : defaultFilters;
+  const transactionKey = filterParams({ date_from, date_to, category, wallet_id, sort }).toString();
+  const summaryKey = JSON.stringify([date_from, date_to]);
+  const loadTransactions = useCallback(
+    (signal: AbortSignal) => api.transactions({ date_from, date_to, category, wallet_id, sort }, signal),
+    [api, date_from, date_to, category, wallet_id, sort],
+  );
   const loadSummary = useCallback((signal: AbortSignal) => api.summary({ date_from, date_to }, signal), [api, date_from, date_to]);
   const categories = useResource(api.categories, revision);
   const balance = useResource(page === 'overview' ? api.balance : undefined, revision);
-  const transactions = useResource(page === 'overview' || page === 'transactions' ? loadTransactions : undefined, revision);
-  const summary = useResource(page === 'overview' || page === 'analytics' ? loadSummary : undefined, revision);
+  const transactions = useResource(page === 'overview' || page === 'transactions' || page === 'analytics' ? loadTransactions : undefined, revision, transactionKey);
+  const summary = useResource(page === 'overview' || page === 'analytics' ? loadSummary : undefined, revision, summaryKey);
   const wallets = useResource(api.wallets?.list, revision);
   const transfers = useResource(page === 'wallets' ? api.wallets?.transfers : undefined, revision);
-  const settings = useResource(settingsOpen ? api.settings?.get : undefined, settingsRevision);
+  const settings = useResource(settingsOpen ? api.settings?.get : undefined, settingsRevision, '', 0);
 
   useEffect(() => {
     if (settings.data) setPreventOverdraft(settings.data.prevent_overdraft);
@@ -196,9 +221,10 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
     if (nextPage !== 'overview' || params.size) params.set('view', nextPage);
     const url = new URL(window.location.href);
     const query = params.toString();
-    if (query === url.search.slice(1)) return;
-    url.search = query;
-    window.history.pushState(null, '', url);
+    if (query !== url.search.slice(1)) {
+      url.search = query;
+      window.history.pushState(null, '', url);
+    }
     setPage(nextPage);
     setFilters(nextFilters);
   }
@@ -438,6 +464,12 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
               <h2 id="analysis-period-title">Период анализа</h2>
               <FiltersForm key={filterFormKey} filters={filters} categories={categories.data ?? []}
                            onChange={applyFilters} periodOnly />
+            </section>
+            <section className="panel" aria-labelledby="expense-trend-title">
+              <h2 id="expense-trend-title">Динамика расходов</h2>
+              <Result state={transactions} retry={refresh}>
+                {({ items }) => <ExpenseTrend items={items} dateFrom={date_from} dateTo={date_to} />}
+              </Result>
             </section>
             <section className="panel" aria-labelledby="filtered-spending-title">
               <h2 id="filtered-spending-title">Структура расходов за выбранный период</h2>
