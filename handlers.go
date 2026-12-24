@@ -56,12 +56,27 @@ func registerRecords[T any](g *gin.RouterGroup, path, pk, order string, query fu
 		if !ok {
 			return
 		}
-		res := query(c).Where(pk+" = ?", id).Delete(new(T))
-		if errors.Is(res.Error, gorm.ErrForeignKeyViolated) {
+		conn := query(c)
+		var res *gorm.DB
+		var err error
+		if path == "/transactions" {
+			err = protectedWrite(conn.Session(&gorm.Session{NewDB: true}), profileID(c), func(tx *gorm.DB) error {
+				res = tx.Where("profile_id = ? AND "+pk+" = ?", profileID(c), id).Delete(new(T))
+				return res.Error
+			})
+		} else {
+			res = conn.Where(pk+" = ?", id).Delete(new(T))
+			err = res.Error
+		}
+		if errors.Is(err, errOverdraft) {
+			fail(c, http.StatusConflict, "insufficient_funds")
+			return
+		}
+		if errors.Is(err, gorm.ErrForeignKeyViolated) {
 			fail(c, http.StatusConflict, "record is referenced by other records")
 			return
 		}
-		if res.Error != nil {
+		if err != nil {
 			fail(c, http.StatusInternalServerError, "db error")
 			return
 		}
@@ -100,6 +115,7 @@ func parseID(c *gin.Context, pk string) (any, bool) {
 func createTransaction(conn *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var in struct {
+			WalletID       *uint  `json:"wallet_id" binding:"omitempty,min=1,max=9223372036854775807"`
 			CategoryID     uint   `json:"category_id" binding:"required"`
 			Currency       string `json:"currency" binding:"required,len=3"`
 			Type           string `json:"type" binding:"required,oneof=income expense"`
@@ -138,8 +154,17 @@ func createTransaction(conn *gorm.DB) gin.HandlerFunc {
 			}
 		}
 
-		err = db.Create(&tx).Error
+		walletID, ok := transactionWallet(c, db, in.WalletID)
+		if !ok {
+			return
+		}
+		tx.WalletID = walletID
+		err = protectedWrite(db, tx.ProfileID, func(conn *gorm.DB) error {
+			return conn.Create(&tx).Error
+		})
 		switch {
+		case errors.Is(err, errOverdraft):
+			fail(c, http.StatusConflict, "insufficient_funds")
 		case errors.Is(err, gorm.ErrForeignKeyViolated):
 			fail(c, http.StatusBadRequest, "category or currency does not exist")
 		case errors.Is(err, gorm.ErrDuplicatedKey):

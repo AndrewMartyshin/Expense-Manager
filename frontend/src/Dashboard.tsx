@@ -1,5 +1,6 @@
+import settingsIcon from './icons/settings.svg';
 import { formatDate, formatMoney, today } from './model';
-import type { SummaryItem, Transaction } from './model';
+import type { SummaryItem, Transaction, TransactionType } from './model';
 
 const colors = ['#4388e8', '#42a779', '#9b83d5', '#d6a04c', '#60a7b5', '#9298a4'];
 const paths: Record<string, string> = {
@@ -17,6 +18,7 @@ const paths: Record<string, string> = {
   housing: 'M3 10 12 3l9 7v11H3z',
 };
 export function Icon({ name }: { name: string }) {
+  if (name === 'settings') return <img className="icon settings-icon" src={settingsIcon} alt="" />;
   return (
     <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
          strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -26,7 +28,7 @@ export function Icon({ name }: { name: string }) {
 }
 
 export function Brand() {
-  return <span className="brand"><span className="brand-icon"><Icon name="wallet" /></span>ExpenseManager</span>;
+  return <span className="brand"><span className="brand-icon"><Icon name="wallet" /></span><span className="brand-name">ExpenseManager</span></span>;
 }
 
 const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'short', timeZone: 'UTC' });
@@ -72,14 +74,81 @@ export function CashChart({ items }: { items: Transaction[] }) {
   );
 }
 
+const millisecondsPerDay = 86_400_000;
+const trendDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+const chartLabels = {
+  income: { total: 'Доходы', empty: 'За этот период доходов нет.' },
+  expense: { total: 'Расходы', empty: 'За этот период расходов нет.' },
+};
+
+export function TransactionTrend({ items, type, dateFrom, dateTo }: {
+  type: TransactionType;
+  items: Transaction[];
+  dateFrom: string;
+  dateTo: string;
+}) {
+  const matching = items.filter((item) => item.type === type);
+  if (!matching.length) return <p className="muted empty">{chartLabels[type].empty}</p>;
+
+  const dateIndex = (date: string) => Date.parse(date) / millisecondsPerDay;
+  let earliest = matching[0].date;
+  let latest = earliest;
+  for (const { date } of matching) {
+    if (date < earliest) earliest = date;
+    if (date > latest) latest = date;
+  }
+  const first = dateIndex(dateFrom || earliest);
+  const last = dateIndex(dateTo || latest);
+  const days = last - first + 1;
+  const step = days <= 7 ? 1 : Math.max(7, Math.ceil(days / 49) * 7);
+  const totals = Array<number>(Math.ceil(days / step)).fill(0);
+  for (const { date, amount_minor } of matching) {
+    const index = Math.floor((dateIndex(date) - first) / step);
+    totals[index] += amount_minor;
+  }
+
+  const crossesYears = new Date(first * millisecondsPerDay).getUTCFullYear() !== new Date(last * millisecondsPerDay).getUTCFullYear();
+  const formatDay = (day: number) => crossesYears ? formatDate(new Date(day * millisecondsPerDay).toISOString().slice(0, 10))
+    : trendDate.format(day * millisecondsPerDay);
+  const max = Math.max(...totals);
+  return (
+    <ul className={`transaction-trend transaction-trend--${type}`}>
+      {totals.map((amount, index) => {
+        const start = first + index * step;
+        const end = Math.min(start + step - 1, last);
+        return (
+          <li key={start}>
+            <span>{start === end ? formatDay(start) : `${formatDay(start)} – ${formatDay(end)}`}</span>
+            <span className="transaction-trend-track" aria-hidden="true">
+              <span style={{ width: `${amount / max * 100}%` }} />
+            </span>
+            <strong>{formatMoney(amount)}</strong>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 type CategoryName = (code: string) => string;
 
-export function SpendingChart({ items, categoryName }: { items: SummaryItem[]; categoryName: CategoryName }) {
+export function CategoryChart({ items, categoryName, type, digits }: { digits: number; items: SummaryItem[]; categoryName: CategoryName; type: TransactionType }) {
   const rows = items
-    .filter(({ type, amount_minor }) => type === 'expense' && amount_minor > 0)
+    .filter((item) => item.type === type && item.amount_minor > 0)
     .sort((a, b) => b.amount_minor - a.amount_minor);
   const total = rows.reduce((sum, { amount_minor }) => sum + amount_minor, 0);
-  if (total === 0) return <p className="muted empty">Расходов пока нет.</p>;
+  if (total === 0) return <p className="muted empty">{chartLabels[type].empty}</p>;
+
+  const format = new Intl.NumberFormat('ru-RU', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  const threshold = 10 ** -digits;
+  function formatShare(share: number) {
+    if (share > 0 && share < threshold) return '<' + format.format(threshold) + '%';
+    return format.format(share) + '%';
+  }
 
   let offset = 0;
   const slices = rows.map(({ category, amount_minor }, index) => {
@@ -92,7 +161,7 @@ export function SpendingChart({ items, categoryName }: { items: SummaryItem[]; c
   return (
     <div className="spending">
       <div className="donut">
-        <svg viewBox="0 0 120 120" role="img" aria-label={`Расходы: ${formatMoney(total)}`}>
+        <svg viewBox="0 0 120 120" role="img" aria-label={`${chartLabels[type].total}: ${formatMoney(total)}`}>
           {slices.map(({ category, share, offset, color }) => (
             <circle key={category} cx="60" cy="60" r="47" fill="none" stroke={color} strokeWidth="17"
                     pathLength="100" strokeDasharray={`${share} ${100 - share}`}
@@ -106,7 +175,7 @@ export function SpendingChart({ items, categoryName }: { items: SummaryItem[]; c
           <div key={category}>
             <i style={{ background: color }} />
             <span>{categoryName(category)}</span>
-            <strong>{Math.round(share)}%</strong>
+            <strong>{formatShare(share)}</strong>
           </div>
         ))}
       </div>

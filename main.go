@@ -26,6 +26,10 @@ func setupRouter(auth authHandlers) *gin.Engine {
 	r := gin.Default()
 	_ = r.SetTrustedProxies(nil)
 	r.HandleMethodNotAllowed = true
+	for _, path := range []string{"/docs", "/docs/*file"} {
+		r.GET(path, gin.WrapF(serveDocs))
+		r.HEAD(path, gin.WrapF(serveDocs))
+	}
 	r.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 	if _, err := os.Stat("frontend/dist/index.html"); err == nil {
 		r.GET("/", func(c *gin.Context) { c.File("frontend/dist/index.html") })
@@ -45,8 +49,14 @@ func setupRouter(auth authHandlers) *gin.Engine {
 	api.POST("/auth/login", auth.login)
 	api.POST("/auth/logout", auth.logout)
 
-	private := api.Group("", auth.requireSession)
-	private.GET("/auth/me", auth.me)
+	session := api.Group("/auth", auth.requireSession)
+	session.GET("/me", auth.me)
+	registerOnboarding(session, auth.db)
+	session.GET("/tokens", auth.listAPITokens)
+	session.POST("/tokens", auth.createAPIToken)
+	session.DELETE("/tokens/:id", auth.revokeAPIToken)
+
+	private := api.Group("", auth.requireAccess)
 
 	query := func(c *gin.Context) *gorm.DB { return auth.db.WithContext(c.Request.Context()) }
 	ownProfile := func(c *gin.Context) *gorm.DB { return query(c).Where("id = ?", profileID(c)) }
@@ -56,6 +66,8 @@ func setupRouter(auth authHandlers) *gin.Engine {
 	registerRecords[Category](private, "/categories", "id", "id ASC", query, nil)
 	registerRecords[Currency](private, "/currencies", "code", "code ASC", query, nil)
 	registerRecords[Transaction](private, "/transactions", "id", "occurred_on DESC, id DESC", ownTransactions, createTransaction(auth.db))
+	registerSettings(private, auth.db)
+	registerWallets(private, auth.db)
 	registerUI(private.Group("/ui"), auth.db)
 
 	return r
@@ -79,8 +91,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("db connect: %v", err)
 	}
-	if err := db.AutoMigrate(&Profile{}, &Account{}, &Session{}, &Category{}, &Currency{}, &Transaction{}); err != nil {
+	if err := db.AutoMigrate(&Profile{}, &Account{}, &Session{}, &APIToken{}, &Category{}, &Currency{}, &Wallet{}, &Transaction{}, &WalletTransfer{}); err != nil {
 		log.Fatalf("migrate: %v", err)
+	}
+	if err := backfillWallets(db); err != nil {
+		log.Fatalf("backfill wallets: %v", err)
 	}
 	if err := seedUI(db); err != nil {
 		log.Fatalf("seed dictionaries: %v", err)

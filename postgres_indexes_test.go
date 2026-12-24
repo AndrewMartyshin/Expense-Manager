@@ -21,7 +21,7 @@ WHERE t.profile_id = 1 AND t.currency = 'RUB'`
 const indexBenchmarkPeriod = ` AND t.occurred_on BETWEEN '2026-10-01' AND '2026-10-31'`
 const indexBenchmarkCategory = ` AND c.code = 'groceries'`
 const indexBenchmarkOrder = ` ORDER BY t.occurred_on DESC, t.id DESC`
-const indexBenchmarkItems = `SELECT t.id::text AS id, c.code AS category, t.type, t.amount_minor,
+const indexBenchmarkItems = `SELECT t.id::text AS id, t.wallet_id, c.code AS category, t.type, t.amount_minor,
 to_char(t.occurred_on, 'YYYY-MM-DD') AS date, t.created_at`
 
 var transactionReadIndexes = []struct {
@@ -98,7 +98,7 @@ func TestTransactionReadIndexes(t *testing.T) {
 		indexTestExec(t, conn, "SET search_path TO "+schema)
 
 		migrate := func() {
-			if err := conn.AutoMigrate(&Profile{}, &Category{}, &Currency{}, &Transaction{}); err != nil {
+			if err := conn.AutoMigrate(&Profile{}, &Category{}, &Currency{}, &Wallet{}, &Transaction{}); err != nil {
 				t.Fatalf("migrate transaction schema: %v", err)
 			}
 			verifyTransactionReadIndexes(t, conn)
@@ -115,6 +115,8 @@ func TestTransactionReadIndexes(t *testing.T) {
 			results[i] = indexQueryResult(t, conn, query.sql)
 			before[i] = measureIndexQuery(t, conn, query.sql)
 		}
+		migrate()
+		// A restart must also accept indexes already created by an operator.
 		migrate()
 
 		var version string

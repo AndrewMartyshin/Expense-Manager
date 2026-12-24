@@ -7,10 +7,11 @@ import "time"
 
 // Profile представляет профиль, к которому относятся финансовые операции.
 type Profile struct {
-	ID        uint      `gorm:"primaryKey" json:"id"`
-	Name      string    `gorm:"not null" json:"name"`
-	Role      string    `gorm:"not null" json:"role"`
-	CreatedAt time.Time `json:"created_at"`
+	PreventOverdraft bool      `gorm:"not null;default:false" json:"prevent_overdraft"`
+	ID               uint      `gorm:"primaryKey" json:"id"`
+	Name             string    `gorm:"not null" json:"name"`
+	Role             string    `gorm:"not null" json:"role"`
+	CreatedAt        time.Time `json:"created_at"`
 }
 
 // Category представляет категорию доходов или расходов
@@ -34,9 +35,10 @@ type Currency struct {
 // категорией и валютой. Сумма хранится в минимальных единицах валюты
 // (например, в копейках для RUB), а направление операции задаётся полем Type.
 type Transaction struct {
-	ID         uint `gorm:"primaryKey;index:idx_transactions_profile_date_id,priority:3;index:idx_transactions_profile_currency_category_date_id,priority:5" json:"id"`
-	ProfileID  uint `gorm:"not null;index;uniqueIndex:ux_tx_profile_idem;index:idx_transactions_profile_date_id,priority:1,option:CONCURRENTLY;index:idx_transactions_profile_currency_category_date_id,priority:1,option:CONCURRENTLY" json:"profile_id"`
-	CategoryID uint `gorm:"not null;index;index:idx_transactions_profile_currency_category_date_id,priority:3" json:"category_id"`
+	WalletID   *uint `gorm:"index:idx_transactions_wallet" json:"wallet_id"`
+	ID         uint  `gorm:"primaryKey;index:idx_transactions_profile_date_id,priority:3;index:idx_transactions_profile_currency_category_date_id,priority:5" json:"id"`
+	ProfileID  uint  `gorm:"not null;index;uniqueIndex:ux_tx_profile_idem;index:idx_transactions_profile_date_id,priority:1,option:CONCURRENTLY;index:idx_transactions_profile_currency_category_date_id,priority:1,option:CONCURRENTLY" json:"profile_id"`
+	CategoryID uint  `gorm:"not null;index;index:idx_transactions_profile_currency_category_date_id,priority:3" json:"category_id"`
 	// Колонка называется currency (как на схеме) и ссылается на currencies.code.
 	Currency    string    `gorm:"size:3;not null;index:idx_transactions_profile_currency_category_date_id,priority:2" json:"currency"`
 	Type        string    `gorm:"not null;check:chk_tx_type,type IN ('income','expense')" json:"type"`
@@ -50,6 +52,7 @@ type Transaction struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 
 	// Связи нужны только для создания внешних ключей в БД, в JSON не отдаём.
+	Wallet      Wallet   `gorm:"constraint:OnDelete:RESTRICT" json:"-"`
 	Profile     Profile  `gorm:"constraint:OnDelete:RESTRICT" json:"-"`
 	Category    Category `gorm:"constraint:OnDelete:RESTRICT" json:"-"`
 	CurrencyRef Currency `gorm:"foreignKey:Currency;references:Code;constraint:OnDelete:RESTRICT" json:"-"`

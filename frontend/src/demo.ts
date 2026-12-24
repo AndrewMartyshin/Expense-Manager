@@ -6,6 +6,8 @@ import type { Category, Period, SummaryItem, Transaction } from './model';
 const storageKey = 'expense-manager-demo-transactions-v1';
 
 const categories: Category[] = [
+  { code: 'uncategorized_income', name: 'Без категории', type: 'income' },
+  { code: 'uncategorized_expense', name: 'Без категории', type: 'expense' },
   { code: 'salary', name: 'Зарплата', type: 'income' },
   { code: 'freelance', name: 'Подработка', type: 'income' },
   { code: 'gifts', name: 'Подарки', type: 'income' },
@@ -68,9 +70,10 @@ export const demoApi: Api = {
     return categories;
   },
   async transactions(filters) {
+    const selected = filters.category.split(',').filter(Boolean);
     const direction = filters.sort === 'asc' ? 1 : -1;
     const items = transactions.filter((item) =>
-      inPeriod(item, filters) && (!filters.category || item.category === filters.category),
+      inPeriod(item, filters) && (!selected.length || selected.includes(item.category)),
     );
     items.sort((a, b) => direction * (a.date.localeCompare(b.date) || a.id.localeCompare(b.id)));
     return { items, count: items.length };
@@ -97,6 +100,14 @@ export const demoApi: Api = {
     const item = { ...input, id: crypto.randomUUID(), created_at: new Date().toISOString() };
     save([...transactions, item]);
     return item;
+  },
+  async updateCategory(id, category) {
+    const item = transactions.find((transaction) => transaction.id === id);
+    if (!item) throw new ApiError('Эта транзакция уже удалена.');
+    if (!categories.some((candidate) => candidate.code === category && candidate.type === item.type)) {
+      throw new ApiError('Выберите категорию для типа этой операции.');
+    }
+    save(transactions.map((transaction) => transaction.id === id ? { ...transaction, category } : transaction));
   },
   async remove(id) {
     const items = transactions.filter((item) => item.id !== id);

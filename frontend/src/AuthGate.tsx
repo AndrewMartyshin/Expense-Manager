@@ -3,7 +3,9 @@ import type { FormEvent } from 'react';
 import { ApiError, authApi, createHttpApi } from './api';
 import type { User } from './api';
 import { App } from './App';
+import { TokenManagementButton } from './APITokensDialog';
 import { Brand } from './Dashboard';
+import { Onboarding } from './Onboarding';
 
 function message(error: unknown) {
   return error instanceof ApiError ? error.message : 'Попробуйте ещё раз.';
@@ -11,6 +13,7 @@ function message(error: unknown) {
 
 function AuthForm({ onSuccess }: { onSuccess: (user: User) => void }) {
   const [register, setRegister] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const title = register ? 'Регистрация' : 'Вход';
@@ -47,19 +50,27 @@ function AuthForm({ onSuccess }: { onSuccess: (user: User) => void }) {
               Электронная почта
               <input name="email" type="email" autoComplete="username" maxLength={254} required />
             </label>
-            <label>
-              Пароль
-              <input
-                key={title}
-                name="password"
-                type="password"
-                autoComplete={register ? 'new-password' : 'current-password'}
-                minLength={register ? 12 : undefined}
-                maxLength={72}
-                aria-describedby={register ? 'password-hint' : undefined}
-                required
-              />
-            </label>
+            <div className="password-field">
+              <label htmlFor="auth-password">Пароль</label>
+              <div className="password-control">
+                <input
+                  id="auth-password"
+                  key={title}
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={register ? 'new-password' : 'current-password'}
+                  minLength={register ? 12 : undefined}
+                  maxLength={72}
+                  aria-describedby={register ? 'password-hint' : undefined}
+                  required
+                />
+                <button type="button" className="text-button password-toggle"
+                        aria-controls="auth-password" aria-pressed={showPassword}
+                        onClick={() => setShowPassword((visible) => !visible)}>
+                  {showPassword ? 'Скрыть' : 'Показать'}
+                </button>
+              </div>
+            </div>
             {register && <p id="password-hint" className="muted">Не менее 12 символов.</p>}
             {error && <p className="error" role="alert">{error}</p>}
             <button className="button primary" type="submit">
@@ -73,6 +84,7 @@ function AuthForm({ onSuccess }: { onSuccess: (user: User) => void }) {
           disabled={pending}
           onClick={() => {
             setRegister(!register);
+            setShowPassword(false);
             setError('');
           }}
         >
@@ -88,6 +100,8 @@ type Session = { state: 'loading' | 'guest' } | { state: 'error'; error: string 
 export function AuthGate() {
   const [session, setSession] = useState<Session>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [onboarding, setOnboarding] = useState<'loading' | 'pending' | 'done' | 'error'>('loading');
+  const [onboardingAttempt, setOnboardingAttempt] = useState(0);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const api = useMemo(() => {
@@ -112,6 +126,20 @@ export function AuthGate() {
     return () => controller.abort();
   }, [attempt]);
 
+  useEffect(() => {
+    if (session.state !== 'signed-in') return;
+    const controller = new AbortController();
+    setOnboarding('loading');
+    authApi.onboarding(controller.signal).then(({ pending }) => {
+      if (!controller.signal.aborted) setOnboarding(pending ? 'pending' : 'done');
+    }).catch((error) => {
+      if (controller.signal.aborted) return;
+      if (error instanceof ApiError && error.status === 401) setSession({ state: 'guest' });
+      else setOnboarding('error');
+    });
+    return () => controller.abort();
+  }, [session, onboardingAttempt]);
+
   async function logout() {
     setLoggingOut(true);
     setLogoutError('');
@@ -126,6 +154,21 @@ export function AuthGate() {
   }
 
   if (session.state === 'signed-in' && api) {
+    if (onboarding === 'pending') return <Onboarding onComplete={() => setOnboarding('done')} />;
+    if (onboarding !== 'done') return (
+      <main className="container auth-content">
+        <section className="panel">
+          {onboarding === 'loading' ? <p role="status">Загрузка…</p> : (
+            <div className="load-error">
+              <p className="error" role="alert">Не удалось загрузить настройки счетов.</p>
+              <button type="button" className="text-button" onClick={() => setOnboardingAttempt((value) => value + 1)}>Повторить</button>
+              <button type="button" className="text-button" onClick={logout} disabled={loggingOut}>Выйти</button>
+              {logoutError && <p className="error" role="alert">{logoutError}</p>}
+            </div>
+          )}
+        </section>
+      </main>
+    );
     return (
       <App api={api} account={
         <div className="account-controls">
@@ -135,6 +178,7 @@ export function AuthGate() {
               {loggingOut ? 'Выходим…' : 'Выйти'}
             </button>
           </div>
+          <TokenManagementButton api={api.tokens} />
           {logoutError && <p className="error" role="alert">{logoutError}</p>}
         </div>
       } />

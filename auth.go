@@ -26,6 +26,7 @@ const (
 )
 
 type Account struct {
+	SetupPending bool    `gorm:"not null;default:false" json:"-"`
 	ProfileID    uint    `gorm:"primaryKey;autoIncrement:false" json:"-"`
 	Profile      Profile `gorm:"constraint:OnDelete:CASCADE" json:"-"`
 	Email        string  `gorm:"size:254;not null;uniqueIndex" json:"-"`
@@ -90,7 +91,10 @@ func (a authHandlers) register(c *gin.Context) {
 		if err := db.Create(&profile).Error; err != nil {
 			return err
 		}
-		if err := db.Create(&Account{ProfileID: profile.ID, Email: input.Email, PasswordHash: hash}).Error; err != nil {
+		if err := db.Create(&Wallet{ProfileID: profile.ID, Name: defaultWalletName}).Error; err != nil {
+			return err
+		}
+		if err := db.Create(&Account{ProfileID: profile.ID, Email: input.Email, PasswordHash: hash, SetupPending: true}).Error; err != nil {
 			return err
 		}
 		token, err = startSession(c, db, profile.ID)
@@ -174,14 +178,14 @@ func startSession(c *gin.Context, db *gorm.DB, id uint) (string, error) {
 			return "", err
 		}
 	}
-	session := Session{TokenHash: sessionHash(raw[:]), AccountID: id, ExpiresAt: now.Add(sessionTTL)}
+	session := Session{TokenHash: tokenHash(raw[:]), AccountID: id, ExpiresAt: now.Add(sessionTTL)}
 	if err := db.Create(&session).Error; err != nil {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(raw[:]), nil
 }
 
-func sessionHash(token []byte) string {
+func tokenHash(token []byte) string {
 	sum := sha256.Sum256(token)
 	return hex.EncodeToString(sum[:])
 }
@@ -195,7 +199,7 @@ func requestSessionHash(c *gin.Context) string {
 	if err != nil {
 		return ""
 	}
-	return sessionHash(raw)
+	return tokenHash(raw)
 }
 
 func (a authHandlers) writeCookie(c *gin.Context, token string, maxAge int) {
@@ -216,6 +220,16 @@ func profileID(c *gin.Context) uint {
 	return c.GetUint(profileIDKey)
 }
 
+func setRequestProfile(c *gin.Context, id uint) bool {
+	expected := c.GetHeader("X-Expense-Profile")
+	if expected != "" && expected != strconv.FormatUint(uint64(id), 10) {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "session_required"})
+		return false
+	}
+	c.Set(profileIDKey, id)
+	return true
+}
+
 func (a authHandlers) requireSession(c *gin.Context) {
 	hash := requestSessionHash(c)
 	if hash != "" {
@@ -223,14 +237,9 @@ func (a authHandlers) requireSession(c *gin.Context) {
 		err := a.db.WithContext(c.Request.Context()).
 			Where("token_hash = ? AND expires_at > ?", hash, time.Now()).First(&session).Error
 		if err == nil {
-			expected := c.GetHeader("X-Expense-Profile")
-			if expected != "" && expected != strconv.FormatUint(uint64(session.AccountID), 10) {
-				fail(c, http.StatusUnauthorized, "session_required")
-				c.Abort()
-				return
+			if setRequestProfile(c, session.AccountID) {
+				c.Next()
 			}
-			c.Set(profileIDKey, session.AccountID)
-			c.Next()
 			return
 		}
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
