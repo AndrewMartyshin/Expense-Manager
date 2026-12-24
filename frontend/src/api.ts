@@ -29,7 +29,7 @@ export interface Api {
   categories(signal: AbortSignal): Promise<Category[]>;
   transactions(filters: Filters, signal: AbortSignal): Promise<{ items: Transaction[]; count: number }>;
   balance(signal: AbortSignal): Promise<Balance>;
-  summary(period: Period, signal: AbortSignal): Promise<{ items: SummaryItem[] }>;
+  summary(period: Period, signal: AbortSignal): Promise<{ items: SummaryItem[]; count: number }>;
   add(input: TransactionInput): Promise<Transaction>;
   updateCategory(id: string, category: string): Promise<void>;
   remove(id: string): Promise<void>;
