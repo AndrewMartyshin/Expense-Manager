@@ -124,6 +124,8 @@ item = first.api(ledger, 'POST', payload, status=201)
 item_id = item['id']
 assert isinstance(item_id, str) and item_id.isdecimal()
 assert first.api(f'{ledger}?{period}&category=groceries&sort=asc') == {'items': [item], 'count': 1}
+assert first.api(f'{ledger}?{period}&category=salary,groceries')['items'] == [item]
+assert first.api(f'{ledger}?{period}&category=salary,transport')['items'] == []
 assert first.api(f'{ledger}?date_from=2020-01-03')['items'] == []
 assert first.api(summary)['items'] == [{'type': 'expense', 'category': 'groceries', 'amount_minor': 123}]
 assert first.api(balance) == {'income_minor': 0, 'expense_minor': 123, 'balance_minor': -123}

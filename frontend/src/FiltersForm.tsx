@@ -15,6 +15,8 @@ export function FiltersForm({ filters, categories, wallets, onChange, periodOnly
   const [draft, setDraft] = useState(filters);
   const [error, setError] = useState('');
 
+  const selected = draft.category.split(',').filter(Boolean);
+
   function update<K extends keyof Filters>(field: K, value: Filters[K]) {
     setError('');
     setDraft((current) => ({ ...current, [field]: value }));
@@ -48,16 +50,6 @@ export function FiltersForm({ filters, categories, wallets, onChange, periodOnly
       </label>
       {!periodOnly && (
         <>
-          <label>
-            Категория
-            <select value={draft.category} onChange={(event) => update('category', event.target.value)}>
-              <option value="">Все категории</option>
-              {draft.category && !categories.some((category) => category.code === draft.category) && (
-                <option value={draft.category}>{draft.category}</option>
-              )}
-              {categories.map((category) => <option key={category.code} value={category.code}>{category.name}</option>)}
-            </select>
-          </label>
           {wallets && (
             <label>
               Счёт
@@ -77,6 +69,28 @@ export function FiltersForm({ filters, categories, wallets, onChange, periodOnly
               <option value="asc">Сначала старые</option>
             </select>
           </label>
+          <details className="category-filter">
+            <summary>Категории · {selected.length ? 'Выбрано: ' + selected.length : 'Все категории'}</summary>
+            <div className="category-groups">
+              {(['expense', 'income'] as const).map(type => (
+                <fieldset key={type}>
+                  <legend>{type === 'expense' ? 'Расходы' : 'Доходы'}</legend>
+                  {categories.filter(category => category.type === type).map(({ code, name }) => (
+                    <label className="switch-label" key={code}>
+                      <input type="checkbox" checked={selected.includes(code)}
+                        onChange={event => update('category', (event.target.checked
+                          ? [...selected, code]
+                          : selected.filter(value => value !== code)).join(','))} />
+                      {name}
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
+            </div>
+            <button type="button" className="text-button" onClick={() => update('category', '')}>
+              Снять все галочки
+            </button>
+          </details>
         </>
       )}
       <div className="actions filter-actions period-presets" aria-label="Быстрый выбор периода">

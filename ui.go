@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -85,7 +86,7 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 			return
 		}
 		if category := ctx.Query("category"); category != "" {
-			query = query.Where("c.code = ?", category)
+			query = query.Where("c.code IN ?", strings.Split(category, ","))
 		}
 		order := "t.occurred_on DESC, t.id DESC"
 		if ctx.Query("sort") == "asc" {
