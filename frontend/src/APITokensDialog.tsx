@@ -4,7 +4,7 @@ import { ApiError } from './api';
 import type { APIToken, TokenApi, TokenScope } from './api';
 import { Dialog } from './TransactionDialogs';
 
-const apiDocsUrl = 'https://zaborshikov.github.io/Expense-Manager-Docs/API.html';
+const apiDocsUrl = '/docs/API.html';
 
 const scopeLabels: Record<TokenScope, string> = {
   read: 'Только чтение',

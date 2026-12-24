@@ -26,6 +26,10 @@ func setupRouter(auth authHandlers) *gin.Engine {
 	r := gin.Default()
 	_ = r.SetTrustedProxies(nil)
 	r.HandleMethodNotAllowed = true
+	for _, path := range []string{"/docs", "/docs/*file"} {
+		r.GET(path, gin.WrapF(serveDocs))
+		r.HEAD(path, gin.WrapF(serveDocs))
+	}
 	r.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 	if _, err := os.Stat("frontend/dist/index.html"); err == nil {
 		r.GET("/", func(c *gin.Context) { c.File("frontend/dist/index.html") })
