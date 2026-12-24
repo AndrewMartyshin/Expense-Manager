@@ -115,16 +115,21 @@ func registerUI(group *gin.RouterGroup, db *gorm.DB) {
 			return
 		}
 		items := []struct {
+			Entries     int64  `json:"-"`
 			Type        string `json:"type"`
 			Category    string `json:"category"`
 			AmountMinor int64  `json:"amount_minor"`
 		}{}
-		err := query.Select("t.type, c.code AS category, SUM(t.amount_minor) AS amount_minor").Group("t.type, c.code").Order("t.type, c.code").Scan(&items).Error
+		err := query.Select("t.type, c.code AS category, SUM(t.amount_minor) AS amount_minor, COUNT(*) AS entries").Group("t.type, c.code").Order("t.type, c.code").Scan(&items).Error
 		if err != nil {
 			fail(ctx, 500, "db error")
 			return
 		}
-		ctx.JSON(200, gin.H{"items": items})
+		var count int64
+		for _, item := range items {
+			count += item.Entries
+		}
+		ctx.JSON(200, gin.H{"items": items, "count": count})
 	})
 	group.POST("/transactions/import", importCSV(db))
 	group.POST("/transactions", func(ctx *gin.Context) {

@@ -473,3 +473,42 @@ dialog p, .transaction-form { margin-top: 1rem; }
   .ledger .filters { grid-template-columns: minmax(0, 1fr); }
   .ledger-toggle { font-size: .8125rem; padding-inline: .5rem; }
 }
+
+.advisor { border-inline-start: .25rem solid var(--accent); }
+.advisor p { margin: .5rem 0 0; line-height: 1.5; }
+.advisor small { display: block; margin-top: .5rem; }
+.year-trigger {
+  display: flex;
+  align-items: center;
+  gap: .875rem;
+  justify-self: center;
+  margin: .5rem auto 1rem;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font-weight: 600;
+  text-align: left;
+}
+.year-trigger span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.5rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #123e34;
+  font-size: 1.875rem;
+}
+.year-trigger:hover span { box-shadow: 0 0 0 3px var(--positive); }
+.year-persona {
+  margin: 1rem 0;
+  padding: 1.25rem;
+  text-align: center;
+  border-radius: 1rem;
+  background: #123e34;
+  color: #fff;
+}
+.year-persona pre { color: #ffdf8c; margin: 0 0 1rem; font: bold 1.35rem/1.1 monospace; }
+.year-persona p { font-size: .9375rem; margin: .625rem 0 0; }
+.year-numbers > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+.year-numbers dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }

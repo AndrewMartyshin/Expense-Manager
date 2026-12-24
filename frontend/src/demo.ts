@@ -89,12 +89,13 @@ export const demoApi: Api = {
   },
   async summary(period) {
     const totals = new Map<string, SummaryItem>();
-    for (const item of transactions.filter((item) => inPeriod(item, period))) {
+    const matching = transactions.filter((item) => inPeriod(item, period));
+    for (const item of matching) {
       const key = `${item.type}:${item.category}`;
       const amountMinor = (totals.get(key)?.amount_minor ?? 0) + item.amount_minor;
       totals.set(key, { type: item.type, category: item.category, amount_minor: amountMinor });
     }
-    return { items: [...totals.values()] };
+    return { items: [...totals.values()], count: matching.length };
   },
   async add(input) {
     const item = { ...input, id: crypto.randomUUID(), created_at: new Date().toISOString() };

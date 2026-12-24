@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { ApiError, isDemo } from './api';
 import type { Api } from './api';
 import { Brand, CashChart, CategoryChart, Icon, Recent, TransactionTrend } from './Dashboard';
+import { Advisor, YearReview } from './Advisor';
 import { FiltersForm } from './FiltersForm';
 import { defaultFilters, filterParams, formatDate, formatMoney, presetPeriod, readFilters, typeLabel } from './model';
 import type { Filters, SummaryItem, Transaction, TransactionType } from './model';
@@ -192,6 +193,9 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
     [api, date_from, date_to, category, wallet_id, sort],
   );
   const loadSummary = useCallback((signal: AbortSignal) => api.summary({ date_from, date_to }, signal), [api, date_from, date_to]);
+  const loadYear = useCallback((signal: AbortSignal) =>
+    api.summary({ date_from: '2026-01-01', date_to: '2026-12-31' }, signal), [api]);
+  const year = useResource(page === 'analytics' ? loadYear : undefined, revision);
   const categories = useResource(api.categories, revision);
   const balance = useResource(page === 'overview' ? api.balance : undefined, revision);
   const transactions = useResource(page === 'overview' || page === 'transactions' || page === 'analytics' ? loadTransactions : undefined, revision, transactionKey);
@@ -493,6 +497,9 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
               <FiltersForm key={filterFormKey} filters={filters} categories={categories.data ?? []}
                            onChange={applyFilters} periodOnly />
             </section>
+            {summary.data && categories.data && (
+              <Advisor items={summary.data.items} categoryName={categoryName} />
+            )}
             <div className="dashboard-grid">
               <section className="panel" aria-labelledby="expense-trend-title">
                 <h2 id="expense-trend-title">Динамика расходов</h2>
@@ -537,6 +544,9 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
                 )}
               </Result>
             </section>
+            {year.data && year.data.count > 50 && categories.data && (
+              <YearReview {...year.data} categoryName={categoryName} />
+            )}
           </>
         )}
       </main>
