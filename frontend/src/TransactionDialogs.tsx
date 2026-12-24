@@ -237,7 +237,7 @@ export function EditCategory({ api, transaction, categories, onClose, onSuccess 
   transaction: Transaction;
   categories: Category[];
 }) {
-  const [category, setCategory] = useState(transaction.category);
+  const [category, setCategory] = useState(transaction.category.startsWith('opening_') ? '' : transaction.category);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -262,6 +262,7 @@ export function EditCategory({ api, transaction, categories, onClose, onSuccess 
           <label>
             Категория
             <select value={category} onChange={(event) => setCategory(event.target.value)} required>
+              {!category && <option value="">Выберите категорию</option>}
               {categories.filter((item) => item.type === transaction.type).map((item) => (
                 <option key={item.code} value={item.code}>{item.name}</option>
               ))}
@@ -271,7 +272,7 @@ export function EditCategory({ api, transaction, categories, onClose, onSuccess 
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions dialog-actions">
           <button className="button" type="button" onClick={onClose} disabled={busy}>Отмена</button>
-          <button className="button primary" type="submit" disabled={busy || category === transaction.category}>
+          <button className="button primary" type="submit" disabled={busy || !category || category === transaction.category}>
             {busy ? 'Сохраняем…' : 'Сохранить'}
           </button>
         </div>
