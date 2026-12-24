@@ -555,6 +555,7 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
           <div className="mobile-settings">
             {account}
             <a className="text-button" href="/docs" target="_blank" rel="noopener noreferrer">Документация</a>
+            <a className="text-button" href="/legal/" target="_blank" rel="noopener noreferrer">Правовые документы</a>
             <a className="text-button" href="https://forms.yandex.ru/u/6b2880232c4f898df9d8b083" target="_blank" rel="noopener noreferrer">Обратная связь</a>
             {api.settings && (
               <div className="overdraft-setting">

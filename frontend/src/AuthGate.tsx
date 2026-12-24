@@ -42,6 +42,10 @@ function AuthForm({ onSuccess }: { onSuccess: (user: User) => void }) {
       <section className="panel" aria-labelledby="auth-title">
         <h1 id="auth-title">{title}</h1>
         <form className="auth-form" onSubmit={submit}>
+          <small className="muted">
+            {register ? "Создавая аккаунт, вы принимаете " : ""}<a href="/legal/#terms" target="_blank" rel="noopener noreferrer">Пользовательское соглашение</a>{". "}
+            <a href="/legal/#privacy" target="_blank" rel="noopener noreferrer">Политика обработки данных</a>
+          </small>
           <fieldset disabled={pending}>
             {register && (
               <label>Имя<input name="name" autoComplete="name" maxLength={80} required /></label>

@@ -34,6 +34,8 @@ func setupRouter(auth authHandlers) *gin.Engine {
 	if _, err := os.Stat("frontend/dist/index.html"); err == nil {
 		r.GET("/", func(c *gin.Context) { c.File("frontend/dist/index.html") })
 		r.Static("/assets", "frontend/dist/assets")
+		r.GET("/legal", func(c *gin.Context) { c.File("frontend/dist/legal/index.html") })
+		r.GET("/legal/", func(c *gin.Context) { c.File("frontend/dist/legal/index.html") })
 	}
 
 	origin := http.NewCrossOriginProtection()
