@@ -133,12 +133,22 @@ export function TransactionTrend({ items, type, dateFrom, dateTo }: {
 
 type CategoryName = (code: string) => string;
 
-export function CategoryChart({ items, categoryName, type }: { items: SummaryItem[]; categoryName: CategoryName; type: TransactionType }) {
+export function CategoryChart({ items, categoryName, type, digits }: { digits: number; items: SummaryItem[]; categoryName: CategoryName; type: TransactionType }) {
   const rows = items
     .filter((item) => item.type === type && item.amount_minor > 0)
     .sort((a, b) => b.amount_minor - a.amount_minor);
   const total = rows.reduce((sum, { amount_minor }) => sum + amount_minor, 0);
   if (total === 0) return <p className="muted empty">{chartLabels[type].empty}</p>;
+
+  const format = new Intl.NumberFormat('ru-RU', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  const threshold = 10 ** -digits;
+  function formatShare(share: number) {
+    if (share > 0 && share < threshold) return '<' + format.format(threshold) + '%';
+    return format.format(share) + '%';
+  }
 
   let offset = 0;
   const slices = rows.map(({ category, amount_minor }, index) => {
@@ -165,7 +175,7 @@ export function CategoryChart({ items, categoryName, type }: { items: SummaryIte
           <div key={category}>
             <i style={{ background: color }} />
             <span>{categoryName(category)}</span>
-            <strong>{Math.round(share)}%</strong>
+            <strong>{formatShare(share)}</strong>
           </div>
         ))}
       </div>

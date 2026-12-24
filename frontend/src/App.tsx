@@ -121,6 +121,24 @@ function readPage(search: string, walletsEnabled: boolean): Page {
 export function App({ api, account }: { api: Api; account?: ReactNode }) {
   const walletsEnabled = Boolean(api.wallets);
   const [page, setPage] = useState(() => readPage(window.location.search, walletsEnabled));
+  const [percentDigits, setPercentDigits] = useState(() => {
+    try {
+      const saved = localStorage.getItem('expense-percent-digits');
+      return saved === '1' || saved === '2' ? Number(saved) : 0;
+    } catch {
+      return 0;
+    }
+  });
+
+  function changePercentDigits(value: string) {
+    setPercentDigits(Number(value));
+    try {
+      localStorage.setItem('expense-percent-digits', value);
+    } catch {
+      // Keep the setting for this session if storage is unavailable.
+    }
+  }
+
   const [theme, setTheme] = useState<Theme>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
   const [filters, setFilters] = useState(() => {
     const current = readFilters(window.location.search);
@@ -359,7 +377,7 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
               <section className="panel" aria-labelledby="spending-title">
                 <h2 id="spending-title">Структура расходов</h2>
                 <Result state={summary} retry={refresh}>
-                  {({ items }) => <CategoryChart type="expense" items={items} categoryName={categoryName} />}
+                  {({ items }) => <CategoryChart digits={percentDigits} type="expense" items={items} categoryName={categoryName} />}
                 </Result>
               </section>
             </div>
@@ -475,7 +493,7 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
               <section className="panel" aria-labelledby="filtered-spending-title">
                 <h2 id="filtered-spending-title">Расходы по категориям</h2>
                 <Result state={summary} retry={refresh}>
-                  {({ items }) => <CategoryChart type="expense" items={items} categoryName={categoryName} />}
+                  {({ items }) => <CategoryChart digits={percentDigits} type="expense" items={items} categoryName={categoryName} />}
                 </Result>
               </section>
             </div>
@@ -489,7 +507,7 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
               <section className="panel" aria-labelledby="filtered-income-title">
                 <h2 id="filtered-income-title">Доходы по категориям</h2>
                 <Result state={summary} retry={refresh}>
-                  {({ items }) => <CategoryChart type="income" items={items} categoryName={categoryName} />}
+                  {({ items }) => <CategoryChart digits={percentDigits} type="income" items={items} categoryName={categoryName} />}
                 </Result>
               </section>
             </div>
@@ -537,6 +555,14 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
                 {(settingsError || settings.error) && <p className="error" role="alert">{settingsError || settings.error}</p>}
               </div>
             )}
+            <label className="mobile-theme">
+              <span className="mobile-settings-label">Точность процентов</span>
+              <select value={percentDigits} onChange={event => changePercentDigits(event.target.value)}>
+                <option value="0">Целые проценты (12%)</option>
+                <option value="1">Один знак (12,3%)</option>
+                <option value="2">Два знака (12,34%)</option>
+              </select>
+            </label>
             <div className="mobile-theme">
               <span className="mobile-settings-label">Тема оформления</span>
               <div className="theme-switch" role="group" aria-label="Тема оформления">
