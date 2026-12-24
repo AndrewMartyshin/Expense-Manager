@@ -70,9 +70,10 @@ export const demoApi: Api = {
     return categories;
   },
   async transactions(filters) {
+    const selected = filters.category.split(',').filter(Boolean);
     const direction = filters.sort === 'asc' ? 1 : -1;
     const items = transactions.filter((item) =>
-      inPeriod(item, filters) && (!filters.category || item.category === filters.category),
+      inPeriod(item, filters) && (!selected.length || selected.includes(item.category)),
     );
     items.sort((a, b) => direction * (a.date.localeCompare(b.date) || a.id.localeCompare(b.id)));
     return { items, count: items.length };

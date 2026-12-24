@@ -417,3 +417,20 @@ dialog p, .transaction-form { margin-top: 1rem; }
   .onboarding-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .onboarding-row .delete-button { grid-column: 1 / -1; justify-self: start; min-height: auto; }
 }
+
+.category-filter {
+  grid-column: 1 / -1;
+  border: 1px solid var(--line);
+  border-radius: .625rem;
+  font-size: .875rem;
+}
+.category-filter summary { cursor: pointer; padding: .75rem; font-weight: 550; }
+.category-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: .75rem; }
+.category-groups fieldset { min-width: 0; margin: 0; padding: 0; border: none; }
+.category-groups legend { font-weight: 700; padding: 0 0 .4rem; }
+.category-groups label { cursor: pointer; min-height: 2.25rem; }
+.category-groups input { flex-shrink: 0; }
+.category-filter .text-button { margin: 0 .75rem .75rem; }
+@media (max-width: 540px) {
+  .category-groups { grid-template-columns: 1fr; }
+}
