@@ -247,7 +247,13 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
     setFilters(nextFilters);
   }
 
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const selectableCategories = categories.data?.filter(item => !item.code.startsWith('opening_')) ?? [];
+  const filterCount = [filters.date_from || filters.date_to, filters.wallet_id,
+    filters.sort === 'asc', ...filters.category.split(',')].filter(Boolean).length;
+
   function applyFilters(next: Filters) {
+    setToolsOpen(false);
     updateLocation(page, next);
   }
 
@@ -417,16 +423,20 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
         )}
 
         {page === 'transactions' && (
-          <section className="panel" aria-labelledby="register-title">
+          <section className="panel ledger" aria-labelledby="register-title" data-expanded={toolsOpen}>
             <div className="section-heading">
               <h2 id="register-title">Реестр транзакций</h2>
+              <button type="button" className="button ledger-toggle" aria-expanded={toolsOpen}
+                      onClick={() => setToolsOpen(open => !open)}>
+                {toolsOpen ? 'Свернуть' : 'Фильтры и CSV'}{filterCount > 0 && !toolsOpen ? ' (' + filterCount + ')' : ''}
+              </button>
               <div className="actions csv-actions">
                 {transactions.data && <span className="muted">Записей: {transactions.data.count}</span>}
                 {api.importCsv && <button type="button" className="button" onClick={() => openDialog({ kind: 'import' })}>Загрузить CSV</button>}
                 <button type="button" className="button" disabled={!transactions.data || Boolean(transactions.error)} onClick={exportCsv}>Выгрузить CSV</button>
               </div>
             </div>
-            <FiltersForm key={filterFormKey} filters={filters} categories={categories.data ?? []} wallets={wallets.data} onChange={applyFilters} />
+            <FiltersForm key={filterFormKey} filters={filters} categories={selectableCategories} wallets={wallets.data} onChange={applyFilters} />
             <Result state={transactions} retry={refresh}>
               {({ items }) => items.length === 0 ? <p className="muted empty">По выбранным фильтрам транзакций пока нет.</p> : (
                 <div className="table-scroll" role="region" aria-label="Таблица транзакций" tabIndex={0}>
@@ -445,9 +455,9 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
                       {items.map((item) => (
                         <tr key={item.id}>
                           <td className="date"><time dateTime={item.date}>{formatDate(item.date)}</time></td>
-                          <td>{typeLabel[item.type]}</td>
-                          <td>{categoryName(item.category)}</td>
-                          {walletsEnabled && <td>{wallets.data?.find((wallet) => wallet.id === item.wallet_id)?.name ?? "—"}</td>}
+                          <td className="ledger-type">{typeLabel[item.type]}</td>
+                          <td className="ledger-category">{categoryName(item.category)}</td>
+                          {walletsEnabled && <td className="ledger-wallet">{wallets.data?.find((wallet) => wallet.id === item.wallet_id)?.name ?? "—"}</td>}
                           <td className={`amount transaction-amount ${item.type}`}>
                             {item.type === 'income' ? '+' : '−'}{formatMoney(item.amount_minor)}
                           </td>
@@ -581,12 +591,12 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
         </Dialog>
       )}
       {dialog?.kind === 'top-up' && categories.data && wallets.data && (
-        <AddTransaction api={api} categories={categories.data} wallets={wallets.data}
+        <AddTransaction api={api} categories={selectableCategories} wallets={wallets.data}
                         selectedWallet={String(dialog.walletId)} topUp
                         onClose={() => setDialog(null)} onSuccess={finishMutation} />
       )}
       {dialog?.kind === 'add' && categories.data && (
-        <AddTransaction api={api} categories={categories.data} wallets={wallets.data} selectedWallet={page === 'transactions' ? filters.wallet_id : undefined} onClose={() => setDialog(null)} onSuccess={finishMutation} />
+        <AddTransaction api={api} categories={selectableCategories} wallets={wallets.data} selectedWallet={page === 'transactions' ? filters.wallet_id : undefined} onClose={() => setDialog(null)} onSuccess={finishMutation} />
       )}
       {(dialog?.kind === 'wallet' || dialog?.kind === 'transfer') && api.wallets && (
         <WalletDialog kind={dialog.kind} api={api.wallets} wallets={wallets.data ?? []}
@@ -596,7 +606,7 @@ export function App({ api, account }: { api: Api; account?: ReactNode }) {
         <ImportDialog upload={api.importCsv} onClose={() => setDialog(null)} onSuccess={finishMutation} />
       )}
       {dialog?.kind === 'edit-category' && categories.data && (
-        <EditCategory api={api} transaction={dialog.transaction} categories={categories.data}
+        <EditCategory api={api} transaction={dialog.transaction} categories={selectableCategories}
                       onClose={() => setDialog(null)} onSuccess={finishMutation} />
       )}
       {dialog?.kind === 'delete' && (
