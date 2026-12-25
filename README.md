@@ -1,12 +1,12 @@
 # Expense Manager
 
 [![Issues](https://img.shields.io/badge/Issues-D73A4A?logo=github&logoColor=white)](https://github.com/AndrewMartyshin/Expense-Manager/issues)
-[![Documentation](https://img.shields.io/badge/Documentation-0969DA?logo=readthedocs&logoColor=white)](#документация)
+[![Documentation](https://github.com/zaborshikov/Expense-Manager-Docs.git)](#документация)
 [![Live Demo](https://img.shields.io/badge/Live_Demo-2EA44F?logo=googlechrome&logoColor=white)](https://expense.topit-projects.ru/)
 
 Expense Manager — веб-приложение для учёта личных расходов. Позволяет создавать профили, распределять транзакции по категориям и вести учёт в разных валютах.
 
-**Рабочий код** хранится в ветке `development`. Здесь собраны актуальные руководства и исходные материалы проекта. [Перейти к коду и setup.sh](https://github.com/AndrewMartyshin/Expense-Manager/tree/development)
+**Последняя версия** хранится в ветке `release`. [Перейти к коду и setup.sh](https://github.com/AndrewMartyshin/Expense-Manager/tree/release)
 
 ## Содержание
 
@@ -75,7 +75,7 @@ Expense Manager — веб-приложение для учёта личных �
 
 ## Быстрый старт
 
-> В ветке `development` скрипт `setup.sh` запускается из клона. Следующий сохранённый пример относится к автономному скрипту ветки `release`. Актуальные команды для `development` приведены в подразделах ниже. [Подробная инструкция](https://zaborshikov.github.io/Expense-Manager-Docs/INSTALLATION.html)
+> В ветке `main` скрипт `setup.sh` запускается из клона. Актуальные команды приведены в подразделах ниже. [Подробная инструкция](https://zaborshikov.github.io/Expense-Manager-Docs/INSTALLATION.html)
 
 1. Скачайте скрипт `setup.sh`.
 2. Откройте терминал в директории со скриптом.
@@ -99,7 +99,7 @@ cd Expense-Manager
 ./setup.sh
 ```
 
-Откройте адрес, который напечатает скрипт. Стандартный адрес для `development` — `http://127.0.0.1:8080`. [Настройки портов и HTTPS](https://zaborshikov.github.io/Expense-Manager-Docs/INSTALLATION.html#конфигурация)
+Откройте адрес, который напечатает скрипт. Стандартный адрес — `http://127.0.0.1:8080`. [Настройки портов и HTTPS](https://zaborshikov.github.io/Expense-Manager-Docs/INSTALLATION.html#конфигурация)
 
 ### Остановка
 
