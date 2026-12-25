@@ -1,0 +1,117 @@
+export type TransactionType = 'income' | 'expense';
+
+export interface Category {
+  code: string;
+  name: string;
+  type: TransactionType;
+}
+
+export interface TransactionInput {
+  type: TransactionType;
+  category: string;
+  date: string;
+  amount_minor: number;
+}
+
+export interface Transaction extends TransactionInput {
+  id: string;
+  created_at: string;
+}
+
+export interface Period {
+  date_from: string;
+  date_to: string;
+}
+
+export interface Filters extends Period {
+  category: string;
+  sort: 'asc' | 'desc';
+}
+
+export interface Balance {
+  income_minor: number;
+  expense_minor: number;
+  balance_minor: number;
+}
+
+export type SummaryItem = Pick<TransactionInput, 'type' | 'category' | 'amount_minor'>;
+
+export const defaultFilters: Filters = {
+  date_from: '',
+  date_to: '',
+  category: '',
+  sort: 'desc',
+};
+
+export const typeLabel: Record<TransactionType, string> = {
+  income: 'Доход',
+  expense: 'Расход',
+};
+
+const currency = new Intl.NumberFormat('ru-RU', {
+  style: 'currency',
+  currency: 'RUB',
+});
+
+const day = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+const moscowDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' });
+
+export function formatMoney(amountMinor: number) {
+  return currency.format(amountMinor / 100);
+}
+
+export function formatDate(date: string) {
+  return day.format(new Date(`${date}T00:00:00Z`));
+}
+
+export function today() {
+  return moscowDate.format(new Date());
+}
+
+export function isCalendarDate(value: string) {
+  if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+export function parseAmount(value: string) {
+  if (!/^\d+(?:[,.]\d{1,2})?$/.test(value)) return null;
+
+  const [rubles, kopecks = ''] = value.split(/[,.]/);
+  const amountMinor = Number(rubles + kopecks.padEnd(2, '0'));
+  return amountMinor > 0 && amountMinor <= 1_000_000_000 ? amountMinor : null;
+}
+
+export function periodParams(period: Period) {
+  const params = new URLSearchParams();
+  if (period.date_from) params.set('date_from', period.date_from);
+  if (period.date_to) params.set('date_to', period.date_to);
+  return params;
+}
+
+export function filterParams(filters: Filters) {
+  const params = periodParams(filters);
+  if (filters.category) params.set('category', filters.category);
+  if (filters.sort === 'asc') params.set('sort', filters.sort);
+  return params;
+}
+
+export function readFilters(search: string): Filters {
+  const params = new URLSearchParams(search);
+  const dateFrom = params.get('date_from') ?? '';
+  const dateTo = params.get('date_to') ?? '';
+
+  return {
+    date_from: isCalendarDate(dateFrom) ? dateFrom : '',
+    date_to: isCalendarDate(dateTo) ? dateTo : '',
+    category: params.get('category') ?? '',
+    sort: params.get('sort') === 'asc' ? 'asc' : 'desc',
+  };
+}
