@@ -1,7 +1,7 @@
 # Expense Manager
 
 [![Issues](https://img.shields.io/badge/Issues-D73A4A?logo=github&logoColor=white)](https://github.com/AndrewMartyshin/Expense-Manager/issues)
-[![Documentation](https://github.com/zaborshikov/Expense-Manager-Docs.git)](#документация)
+[![Documentation](https://img.shields.io/badge/Documentation-0969DA?logo=readthedocs&logoColor=white)](https://github.com/zaborshikov/Expense-Manager-Docs.git)
 [![Live Demo](https://img.shields.io/badge/Live_Demo-2EA44F?logo=googlechrome&logoColor=white)](https://expense.topit-projects.ru/)
 
 Expense Manager — веб-приложение для учёта личных расходов. Позволяет создавать профили, распределять транзакции по категориям и вести учёт в разных валютах.
