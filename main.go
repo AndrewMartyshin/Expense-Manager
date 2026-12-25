@@ -1,21 +1,20 @@
-// Package main содержит точку входа HTTP-сервера приложения «РасходМенеджер».
-// Пакет отвечает за конфигурацию приложения, подключение к PostgreSQL,
-// миграцию схемы базы данных и регистрацию REST API.
+// Package main содержит HTTP-сервер приложения «РасходМенеджер».
 package main
 
 import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
-// getenv возвращает непустое значение переменной окружения key.
-// Если переменная отсутствует или содержит пустую строку, возвращает fallback.
-// Значение возвращается без дополнительной обработки или валидации.
 func getenv(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -23,60 +22,93 @@ func getenv(key, fallback string) string {
 	return fallback
 }
 
-// setupRouter создаёт и возвращает HTTP-маршрутизатор Gin с зарегистрированными
-// маршрутами проверки доступности сервера и API финансовых сущностей.
-//
-// db — инициализированное подключение GORM, используемое обработчиками API.
-// Для каждой сущности регистрируются операции создания, чтения списка,
-// чтения отдельной записи и удаления. Маршрутизатор не запускает HTTP-сервер.
-func setupRouter(db *gorm.DB) *gin.Engine {
-	r := gin.Default() // Logger + Recovery: паника в обработчике не роняет сервер
-
-	// Проверка доступности HTTP-сервера возвращает 200 OK без обращения к БД.
+func setupRouter(auth authHandlers) *gin.Engine {
+	r := gin.Default()
+	_ = r.SetTrustedProxies(nil)
+	r.HandleMethodNotAllowed = true
+	for _, path := range []string{"/docs", "/docs/*file"} {
+		r.GET(path, gin.WrapF(serveDocs))
+		r.HEAD(path, gin.WrapF(serveDocs))
+	}
 	r.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
+	if _, err := os.Stat("frontend/dist/index.html"); err == nil {
+		r.GET("/", func(c *gin.Context) { c.File("frontend/dist/index.html") })
+		r.Static("/assets", "frontend/dist/assets")
+		r.GET("/legal", func(c *gin.Context) { c.File("frontend/dist/legal/index.html") })
+		r.GET("/legal/", func(c *gin.Context) { c.File("frontend/dist/legal/index.html") })
+	}
 
-	// Все маршруты финансовых сущностей используют общий префикс /api.
-	api := r.Group("/api")
-	// Профили и категории идентифицируются по id; списки сортируются по id.
-	registerCRD[Profile](api, db, "/profiles", "id", "id ASC", createProfile(db))
-	registerCRD[Category](api, db, "/categories", "id", "id ASC", createCategory(db))
-	// Для валют первичным ключом и полем сортировки служит строковый код.
-	registerCRD[Currency](api, db, "/currencies", "code", "code ASC", createCurrency(db))
-	// Транзакции сортируются по дате операции от новых к старым.
-	// При совпадении дат записи упорядочиваются по убыванию id.
-	registerCRD[Transaction](api, db, "/transactions", "id", "occurred_on DESC, id DESC", createTransaction(db))
+	origin := http.NewCrossOriginProtection()
+	api := r.Group("/api", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		if origin.Check(c.Request) != nil {
+			fail(c, http.StatusForbidden, "cross_origin_request")
+			c.Abort()
+		}
+	})
+
+	api.POST("/auth/register", auth.register)
+	api.POST("/auth/login", auth.login)
+	api.POST("/auth/logout", auth.logout)
+
+	session := api.Group("/auth", auth.requireSession)
+	session.GET("/me", auth.me)
+	registerOnboarding(session, auth.db)
+	session.GET("/tokens", auth.listAPITokens)
+	session.POST("/tokens", auth.createAPIToken)
+	session.DELETE("/tokens/:id", auth.revokeAPIToken)
+
+	private := api.Group("", auth.requireAccess)
+
+	query := func(c *gin.Context) *gorm.DB { return auth.db.WithContext(c.Request.Context()) }
+	ownProfile := func(c *gin.Context) *gorm.DB { return query(c).Where("id = ?", profileID(c)) }
+	ownTransactions := func(c *gin.Context) *gorm.DB { return query(c).Where("profile_id = ?", profileID(c)) }
+
+	registerRecords[Profile](private, "/profiles", "id", "id ASC", ownProfile, nil)
+	registerRecords[Category](private, "/categories", "id", "id ASC", query, nil)
+	registerRecords[Currency](private, "/currencies", "code", "code ASC", query, nil)
+	registerRecords[Transaction](private, "/transactions", "id", "occurred_on DESC, id DESC", ownTransactions, createTransaction(auth.db))
+	registerSettings(private, auth.db)
+	registerWallets(private, auth.db)
+	registerUI(private.Group("/ui"), auth.db)
 
 	return r
 }
 
-// main инициализирует приложение и запускает HTTP-сервер.
-//
-// Конфигурация задаётся переменными окружения:
-//   - DATABASE_URL — строка подключения к PostgreSQL; по умолчанию
-//     используется локальная база expense на порту 5432 без SSL.
-//   - PORT — порт HTTP-сервера; по умолчанию 8080.
-//
-// Перед запуском сервера выполняется автоматическая миграция схемы БД.
-// Ошибки подключения, миграции или работы HTTP-сервера приводят
-// к записи сообщения в журнал и завершению процесса с ненулевым кодом.
 func main() {
 	dsn := getenv("DATABASE_URL", "host=localhost user=expense password=expense dbname=expense port=5432 sslmode=disable")
+	secureCookie, err := strconv.ParseBool(getenv("SESSION_COOKIE_SECURE", "false"))
+	if err != nil {
+		log.Fatal("SESSION_COOKIE_SECURE must be a boolean")
+	}
 
-	// TranslateError превращает ошибки Postgres в gorm.ErrDuplicatedKey / ErrForeignKeyViolated,
-	// чтобы в хендлерах не разбирать коды ошибок драйвера вручную.
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{TranslateError: true})
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
+		TranslateError: true,
+		Logger: logger.New(log.New(os.Stderr, "", log.LstdFlags), logger.Config{
+			LogLevel:             logger.Warn,
+			SlowThreshold:        200 * time.Millisecond,
+			ParameterizedQueries: true,
+		}),
+	})
 	if err != nil {
 		log.Fatalf("db connect: %v", err)
 	}
-
-	// Для базового этапа таблицы создаёт AutoMigrate; позже его стоит заменить SQL-миграциями.
-	if err := db.AutoMigrate(&Profile{}, &Category{}, &Currency{}, &Transaction{}); err != nil {
+	if err := db.AutoMigrate(&Profile{}, &Account{}, &Session{}, &APIToken{}, &Category{}, &Currency{}, &Wallet{}, &Transaction{}, &WalletTransfer{}); err != nil {
 		log.Fatalf("migrate: %v", err)
 	}
+	if err := backfillWallets(db); err != nil {
+		log.Fatalf("backfill wallets: %v", err)
+	}
+	if err := seedUI(db); err != nil {
+		log.Fatalf("seed dictionaries: %v", err)
+	}
 
-	// Run блокирует выполнение до завершения работы сервера или ошибки.
-	// Пустой хост в адресе означает прослушивание всех доступных интерфейсов.
-	if err := setupRouter(db).Run(":" + getenv("PORT", "8080")); err != nil {
+	dummyHash, err := bcrypt.GenerateFromPassword([]byte("unused password for missing accounts"), bcrypt.DefaultCost)
+	if err != nil {
+		log.Fatalf("prepare auth: %v", err)
+	}
+	auth := authHandlers{db: db, secureCookie: secureCookie, dummyHash: dummyHash}
+	if err := setupRouter(auth).Run(":" + getenv("PORT", "8080")); err != nil {
 		log.Fatal(err)
 	}
 }

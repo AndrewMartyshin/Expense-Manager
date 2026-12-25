@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { ApiError } from './api';
 import type { Api } from './api';
 import { formatDate, formatMoney, isCalendarDate, parseAmount, today } from './model';
-import type { Category, Transaction, TransactionInput, TransactionType } from './model';
+import type { Category, Transaction, TransactionInput, TransactionType, Wallet } from './model';
 
 interface DialogProps {
   title: string;
@@ -12,8 +12,9 @@ interface DialogProps {
   children: ReactNode;
 }
 
-function Dialog({ title, busy, onClose, children }: DialogProps) {
+export function Dialog({ title, busy, onClose, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current!;
@@ -26,11 +27,11 @@ function Dialog({ title, busy, onClose, children }: DialogProps) {
   }, []);
 
   return (
-    <dialog ref={ref} aria-labelledby="dialog-title" onCancel={(event) => {
+    <dialog ref={ref} aria-labelledby={titleId} onCancel={(event) => {
       event.preventDefault();
       if (!busy) onClose();
     }}>
-      <h2 id="dialog-title">{title}</h2>
+      <h2 id={titleId}>{title}</h2>
       {children}
     </dialog>
   );
@@ -46,9 +47,19 @@ type InputField = keyof TransactionInput;
 type FormErrors = Partial<Record<InputField, string>>;
 const formFields: InputField[] = ['type', 'category', 'date', 'amount_minor'];
 
-export function AddTransaction({ api, categories, onClose, onSuccess }: MutationProps & { categories: Category[] }) {
-  const [type, setType] = useState<TransactionType>('expense');
-  const [category, setCategory] = useState('');
+export function AddTransaction({ api, categories, wallets, selectedWallet, topUp = false, onClose, onSuccess }: MutationProps & {
+  categories: Category[];
+  wallets?: Wallet[];
+  selectedWallet?: string;
+  topUp?: boolean;
+}) {
+  const attempts = useRef(new Map<string, string>());
+  const [walletId, setWalletId] = useState(
+    () => wallets?.find((wallet) => String(wallet.id) === selectedWallet)?.id
+      ?? wallets?.find((wallet) => wallet.is_default)?.id,
+  );
+  const [type, setType] = useState<TransactionType>(topUp ? 'income' : 'expense');
+  const [category, setCategory] = useState(topUp ? 'uncategorized_income' : 'uncategorized_expense');
   const [date, setDate] = useState(today);
   const [amount, setAmount] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
@@ -91,8 +102,16 @@ export function AddTransaction({ api, categories, onClose, onSuccess }: Mutation
 
     setBusy(true);
     try {
-      await api.add({ type, category, date, amount_minor: amountMinor });
-      onSuccess('Транзакция добавлена.');
+      const input: TransactionInput = { type, category, date, amount_minor: amountMinor, wallet_id: walletId };
+      if (topUp) {
+        const signature = JSON.stringify(input);
+        const key = attempts.current.get(signature)
+          ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+        attempts.current.set(signature, key);
+        input.idempotency_key = key;
+      }
+      await api.add(input);
+      onSuccess(topUp ? 'Счёт пополнен.' : 'Транзакция добавлена.');
     } catch (error) {
       if (error instanceof ApiError) {
         const issues: FormErrors = {};
@@ -111,21 +130,27 @@ export function AddTransaction({ api, categories, onClose, onSuccess }: Mutation
   }
 
   return (
-    <Dialog title="Новая транзакция" busy={busy} onClose={onClose}>
+    <Dialog title={topUp ? "Пополнить счёт" : "Новая транзакция"} busy={busy} onClose={onClose}>
       <form onSubmit={save} noValidate>
         <fieldset className="transaction-form" disabled={busy}>
-          <label>
-            Тип
-            <select value={type} {...fieldAttributes('type')} onChange={(event) => {
-              setType(event.target.value as TransactionType);
-              setCategory('');
-              clear('type', 'category');
-            }}>
-              <option value="expense">Расход</option>
-              <option value="income">Доход</option>
-            </select>
+          {!topUp && <div className="type-field">
+            <span>Тип</span>
+            <div className="type-buttons" role="group" aria-label="Тип транзакции">
+              {(['expense', 'income'] as const).map((value) => (
+                <button key={value} type="button" className={`type-button ${value}`}
+                        aria-pressed={type === value} onClick={() => {
+                          if (type === value) return;
+                          setType(value);
+                          setCategory(value === 'income' ? 'uncategorized_income' : 'uncategorized_expense');
+                          clear('type', 'category');
+                        }}>
+                  <span aria-hidden="true">{value === 'expense' ? '↑' : '↓'}</span>
+                  {value === 'expense' ? 'Расход' : 'Доход'}
+                </button>
+              ))}
+            </div>
             {fieldError('type')}
-          </label>
+          </div>}
           <label>
             Категория
             <select value={category} required {...fieldAttributes('category')} onChange={(event) => {
@@ -139,6 +164,14 @@ export function AddTransaction({ api, categories, onClose, onSuccess }: Mutation
             </select>
             {fieldError('category')}
           </label>
+          {wallets && (
+            <label>
+              Счёт
+              <select value={walletId} onChange={(event) => setWalletId(Number(event.target.value))}>
+                {wallets.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
+              </select>
+            </label>
+          )}
           <label>
             Дата
             <input type="date" value={date} max={today()} required {...fieldAttributes('date')} onChange={(event) => {
@@ -196,6 +229,54 @@ export function DeleteTransaction({ api, transaction, categoryName, onClose, onS
         <button className="button" type="button" onClick={onClose} disabled={busy}>Отмена</button>
         <button className="button danger" type="button" onClick={remove} disabled={busy}>{busy ? 'Удаляем…' : 'Удалить'}</button>
       </div>
+    </Dialog>
+  );
+}
+
+export function EditCategory({ api, transaction, categories, onClose, onSuccess }: MutationProps & {
+  transaction: Transaction;
+  categories: Category[];
+}) {
+  const [category, setCategory] = useState(transaction.category.startsWith('opening_') ? '' : transaction.category);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api.updateCategory(transaction.id, category);
+      onSuccess('Категория изменена.');
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.message : 'Не удалось изменить категорию.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title="Изменить категорию" busy={busy} onClose={onClose}>
+      <form onSubmit={save}>
+        <fieldset className="transaction-form" disabled={busy}>
+          <label>
+            Категория
+            <select value={category} onChange={(event) => setCategory(event.target.value)} required>
+              {!category && <option value="">Выберите категорию</option>}
+              {categories.filter((item) => item.type === transaction.type).map((item) => (
+                <option key={item.code} value={item.code}>{item.name}</option>
+              ))}
+            </select>
+          </label>
+        </fieldset>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="actions dialog-actions">
+          <button className="button" type="button" onClick={onClose} disabled={busy}>Отмена</button>
+          <button className="button primary" type="submit" disabled={busy || !category || category === transaction.category}>
+            {busy ? 'Сохраняем…' : 'Сохранить'}
+          </button>
+        </div>
+      </form>
     </Dialog>
   );
 }

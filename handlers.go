@@ -16,25 +16,12 @@ func fail(c *gin.Context, status int, msg string) {
 	c.JSON(status, gin.H{"error": msg})
 }
 
-// registerCRD вешает на группу четыре маршрута для сущности T:
-//
-//	POST   /path        — create (у каждой сущности своя валидация, поэтому передаётся снаружи)
-//	GET    /path        — список
-//	GET    /path/:id    — одна запись
-//	DELETE /path/:id    — удаление
-//
-// Read и Delete одинаковы для всех таблиц, поэтому написаны один раз через дженерик.
-// pk и order — константы из кода (не пользовательский ввод), так что склейка в SQL безопасна;
-// значение :id всегда передаётся параметром.
-// Список возвращается с 200; чтение и удаление отсутствующей записи — с 404.
-// Успешное удаление возвращает 204, нарушение внешнего ключа — 409.
-// Ошибки БД, не обработанные отдельно, приводят к 500.
-func registerCRD[T any](g *gin.RouterGroup, db *gorm.DB, path, pk, order string, create gin.HandlerFunc) {
-	g.POST(path, create)
-
+// registerRecords регистрирует чтение записей. Если предусмотрено создание,
+// та же выборка используется при удалении, чтобы сохранить ограничения доступа.
+func registerRecords[T any](g *gin.RouterGroup, path, pk, order string, query func(*gin.Context) *gorm.DB, create gin.HandlerFunc) {
 	g.GET(path, func(c *gin.Context) {
-		items := make([]T, 0) // пустой список отдаём как [], а не null
-		if err := db.Order(order).Find(&items).Error; err != nil {
+		items := make([]T, 0)
+		if err := query(c).Order(order).Find(&items).Error; err != nil {
 			fail(c, http.StatusInternalServerError, "db error")
 			return
 		}
@@ -47,7 +34,7 @@ func registerCRD[T any](g *gin.RouterGroup, db *gorm.DB, path, pk, order string,
 			return
 		}
 		var item T
-		err := db.Where(pk+" = ?", id).First(&item).Error
+		err := query(c).Where(pk+" = ?", id).First(&item).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			fail(c, http.StatusNotFound, "not found")
 			return
@@ -59,17 +46,37 @@ func registerCRD[T any](g *gin.RouterGroup, db *gorm.DB, path, pk, order string,
 		c.JSON(http.StatusOK, item)
 	})
 
+	if create == nil {
+		return
+	}
+
+	g.POST(path, create)
 	g.DELETE(path+"/:id", func(c *gin.Context) {
 		id, ok := parseID(c, pk)
 		if !ok {
 			return
 		}
-		res := db.Where(pk+" = ?", id).Delete(new(T))
-		if errors.Is(res.Error, gorm.ErrForeignKeyViolated) {
+		conn := query(c)
+		var res *gorm.DB
+		var err error
+		if path == "/transactions" {
+			err = protectedWrite(conn.Session(&gorm.Session{NewDB: true}), profileID(c), func(tx *gorm.DB) error {
+				res = tx.Where("profile_id = ? AND "+pk+" = ?", profileID(c), id).Delete(new(T))
+				return res.Error
+			})
+		} else {
+			res = conn.Where(pk+" = ?", id).Delete(new(T))
+			err = res.Error
+		}
+		if errors.Is(err, errOverdraft) {
+			fail(c, http.StatusConflict, "insufficient_funds")
+			return
+		}
+		if errors.Is(err, gorm.ErrForeignKeyViolated) {
 			fail(c, http.StatusConflict, "record is referenced by other records")
 			return
 		}
-		if res.Error != nil {
+		if err != nil {
 			fail(c, http.StatusInternalServerError, "db error")
 			return
 		}
@@ -98,89 +105,6 @@ func parseID(c *gin.Context, pk string) (any, bool) {
 	return n, true
 }
 
-// ---------- Create-обработчики ----------
-
-// createProfile возвращает обработчик создания профиля.
-// При отсутствии роли используется user. Успешное создание возвращает 201,
-// ошибка валидации — 400, ошибка записи в БД — 500.
-func createProfile(db *gorm.DB) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		var in struct {
-			Name string `json:"name" binding:"required"`
-			Role string `json:"role"`
-		}
-		if err := c.ShouldBindJSON(&in); err != nil {
-			fail(c, http.StatusBadRequest, err.Error())
-			return
-		}
-		if in.Role == "" {
-			in.Role = "user"
-		}
-		p := Profile{Name: in.Name, Role: in.Role}
-		if err := db.Create(&p).Error; err != nil {
-			fail(c, http.StatusInternalServerError, "db error")
-			return
-		}
-		c.JSON(http.StatusCreated, p)
-	}
-}
-
-// createCategory возвращает обработчик создания категории доходов или расходов.
-// При успешном создании возвращает 201, при повторном коде категории — 409.
-// Некорректные входные данные приводят к 400, прочие ошибки БД — к 500.
-func createCategory(db *gorm.DB) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		var in struct {
-			Code string `json:"code" binding:"required"`
-			Name string `json:"name" binding:"required"`
-			Type string `json:"type" binding:"required,oneof=income expense"`
-		}
-		if err := c.ShouldBindJSON(&in); err != nil {
-			fail(c, http.StatusBadRequest, err.Error())
-			return
-		}
-		cat := Category{Code: in.Code, Name: in.Name, Type: in.Type}
-		err := db.Create(&cat).Error
-		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			fail(c, http.StatusConflict, "category code already exists")
-			return
-		}
-		if err != nil {
-			fail(c, http.StatusInternalServerError, "db error")
-			return
-		}
-		c.JSON(http.StatusCreated, cat)
-	}
-}
-
-// createCurrency возвращает обработчик создания валюты с нормализацией кода
-// в верхний регистр. Успешное создание возвращает 201, дубликат — 409,
-// ошибка валидации — 400, прочие ошибки БД — 500.
-func createCurrency(db *gorm.DB) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		var in struct {
-			Code       string `json:"code" binding:"required,len=3"`
-			Name       string `json:"name" binding:"required"`
-			MinorUnits *int   `json:"minor_units" binding:"required,gte=0"` // указатель: 0 (иена) — валидное значение
-		}
-		if err := c.ShouldBindJSON(&in); err != nil {
-			fail(c, http.StatusBadRequest, err.Error())
-			return
-		}
-		cur := Currency{Code: strings.ToUpper(in.Code), Name: in.Name, MinorUnits: *in.MinorUnits}
-		err := db.Create(&cur).Error
-		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			fail(c, http.StatusConflict, "currency already exists")
-			return
-		}
-		if err != nil {
-			fail(c, http.StatusInternalServerError, "db error")
-			return
-		}
-		c.JSON(http.StatusCreated, cur)
-	}
-}
-
 // createTransaction возвращает обработчик создания финансовой операции.
 // Принимает положительную сумму в минимальных единицах валюты и дату YYYY-MM-DD.
 // Ключ идемпотентности действует в пределах профиля: повторный запрос
@@ -188,10 +112,10 @@ func createCurrency(db *gorm.DB) gin.HandlerFunc {
 // Новая запись возвращается с 201, существующая — с 200. Ошибки ввода
 // и внешних ключей приводят к 400, неразрешённый конфликт уникальности —
 // к 409, прочие ошибки записи в БД — к 500.
-func createTransaction(db *gorm.DB) gin.HandlerFunc {
+func createTransaction(conn *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var in struct {
-			ProfileID      uint   `json:"profile_id" binding:"required"`
+			WalletID       *uint  `json:"wallet_id" binding:"omitempty,min=1,max=9223372036854775807"`
 			CategoryID     uint   `json:"category_id" binding:"required"`
 			Currency       string `json:"currency" binding:"required,len=3"`
 			Type           string `json:"type" binding:"required,oneof=income expense"`
@@ -210,8 +134,9 @@ func createTransaction(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		db := conn.WithContext(c.Request.Context())
 		tx := Transaction{
-			ProfileID:   in.ProfileID,
+			ProfileID:   profileID(c),
 			CategoryID:  in.CategoryID,
 			Currency:    strings.ToUpper(in.Currency),
 			Type:        in.Type,
@@ -229,10 +154,19 @@ func createTransaction(db *gorm.DB) gin.HandlerFunc {
 			}
 		}
 
-		err = db.Create(&tx).Error
+		walletID, ok := transactionWallet(c, db, in.WalletID)
+		if !ok {
+			return
+		}
+		tx.WalletID = walletID
+		err = protectedWrite(db, tx.ProfileID, func(conn *gorm.DB) error {
+			return conn.Create(&tx).Error
+		})
 		switch {
+		case errors.Is(err, errOverdraft):
+			fail(c, http.StatusConflict, "insufficient_funds")
 		case errors.Is(err, gorm.ErrForeignKeyViolated):
-			fail(c, http.StatusBadRequest, "profile, category or currency does not exist")
+			fail(c, http.StatusBadRequest, "category or currency does not exist")
 		case errors.Is(err, gorm.ErrDuplicatedKey):
 			// Два одинаковых запроса пришли одновременно: проигравший возвращает запись победителя.
 			if existing, found := findByIdempotencyKey(db, tx.ProfileID, in.IdempotencyKey); found {
