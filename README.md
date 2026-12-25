@@ -29,7 +29,7 @@ Expense Manager — веб-приложение для учёта личных �
 
 В реестре доступны импорт и экспорт CSV, выбор периода и фильтры. На телефоне настройки профиля и темы открываются кнопкой в шапке. Управление API-токенами доступно на компьютере.
 
-В текущем интерфейсе есть регистрация, вход и выход, обзор с графиками, реестр транзакций, аналитика, светлая и тёмная темы. После входа операции доступны в рамках профиля пользователя. Веб-интерфейс работает с рублями. Общий REST API поддерживает валюты, заведённые в справочнике базы. [Описание API](https://github.com/zaborshikov/Expense-Manager-Docs/blob/main/API.md)
+В текущем интерфейсе есть регистрация, вход и выход, обзор с графиками, реестр транзакций, аналитика, светлая и тёмная темы. После входа операции доступны в рамках профиля пользователя. Веб-интерфейс работает с рублями. Общий REST API поддерживает валюты, заведённые в справочнике базы. [Описание API](https://zaborshikov.github.io/Expense-Manager-Docs/API.html)
 
 ## Демонстрация
 
@@ -75,7 +75,7 @@ Expense Manager — веб-приложение для учёта личных �
 
 ## Быстрый старт
 
-> В ветке `development` скрипт `setup.sh` запускается из клона. Следующий сохранённый пример относится к автономному скрипту ветки `release`. Актуальные команды для `development` приведены в подразделах ниже. [Подробная инструкция](https://github.com/zaborshikov/Expense-Manager-Docs/blob/main/INSTALLATION.md)
+> В ветке `development` скрипт `setup.sh` запускается из клона. Следующий сохранённый пример относится к автономному скрипту ветки `release`. Актуальные команды для `development` приведены в подразделах ниже. [Подробная инструкция](https://zaborshikov.github.io/Expense-Manager-Docs/INSTALLATION.html)
 
 1. Скачайте скрипт `setup.sh`.
 2. Откройте терминал в директории со скриптом.
@@ -99,7 +99,7 @@ cd Expense-Manager
 ./setup.sh
 ```
 
-Откройте адрес, который напечатает скрипт. Стандартный адрес для `development` — `http://127.0.0.1:8080`. [Настройки портов и HTTPS](https://github.com/zaborshikov/Expense-Manager-Docs/blob/main/INSTALLATION.md#конфигурация)
+Откройте адрес, который напечатает скрипт. Стандартный адрес для `development` — `http://127.0.0.1:8080`. [Настройки портов и HTTPS](https://zaborshikov.github.io/Expense-Manager-Docs/INSTALLATION.html#конфигурация)
 
 ### Остановка
 
@@ -108,9 +108,9 @@ cd Expense-Manager
 
 ## Документация
 
-- [Архитектура приложения](https://github.com/zaborshikov/Expense-Manager-Docs/blob/main/ARCHITECTURE.md)
-- [Документация REST API](https://github.com/zaborshikov/Expense-Manager-Docs/blob/main/API.md)
-- [Подробная инструкция по установке](https://github.com/zaborshikov/Expense-Manager-Docs/blob/main/INSTALLATION.md)
-- [Инструкция по фронтенду и деморежиму](https://github.com/zaborshikov/Expense-Manager-Docs/blob/main/frontend/README.md)
+- [Архитектура приложения](https://zaborshikov.github.io/Expense-Manager-Docs/ARCHITECTURE.html)
+- [Документация REST API](https://zaborshikov.github.io/Expense-Manager-Docs/API.html)
+- [Подробная инструкция по установке](https://zaborshikov.github.io/Expense-Manager-Docs/INSTALLATION.html)
+- [Инструкция по фронтенду и деморежиму](https://zaborshikov.github.io/Expense-Manager-Docs/frontend/)
 - [ER-диаграмма PostgreSQL](https://raw.githubusercontent.com/zaborshikov/Expense-Manager-Docs/main/images/expense-manager-er.png)
-- [Постановка задачи](https://github.com/zaborshikov/Expense-Manager-Docs/blob/main/case_description.md)
+- [Постановка задачи](https://zaborshikov.github.io/Expense-Manager-Docs/case_description.html)
